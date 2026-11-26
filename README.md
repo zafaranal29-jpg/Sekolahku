@@ -1,17 +1,138 @@
-# sekolahku
+# SekolahKu
 
-A new Flutter project.
+Aplikasi mobile sekolah negeri (Flutter + Firebase) yang menjadi pusat informasi,
+administrasi, dan monitoring antara sekolah, guru, siswa, dan wali murid.
 
-## Getting Started
+Dibangun mengikuti **PRD Aplikasi Mobile Sekolah Negeri v1.0 (27 November 2026)**.
+Prinsip utama PRD: **tugas tetap dikerjakan offline** — aplikasi tidak menyediakan
+unggah/pengumpulan tugas, hanya pencatatan nilai, absen, dan catatan guru.
 
-This project is a starting point for a Flutter application.
+## Menjalankan
 
-A few resources to get you started if this is your first Flutter project:
+```bash
+flutter pub get
+flutter run                 # Android / Chrome / desktop
+flutter test                # 20 unit + widget test
+flutter build web --release # build web
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Firebase project: `sekolahku-app-58bd0` (Auth + Firestore + Storage).
+Deploy aturan keamanan:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+firebase deploy --only firestore:rules
+```
+
+## Akun demo
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | `admin@sekolahku.id` | `AdminSekolahku2026` |
+| Guru + wali kelas VII A | `guru.walikelas@sekolahku.id` | `Sekolahku2026` |
+| Guru mapel IPA | `guru@sekolahku.id` | `Sekolahku2026` |
+| Siswa (NIS 2026001) | `siswa@sekolahku.id` | `Sekolahku2026` |
+| Wali murid (anak 2026001) | `wali@sekolahku.id` | `Sekolahku2026` |
+| Koperasi | `koperasi@sekolahku.id` | `Sekolahku2026` |
+
+Akun admin dibuat otomatis saat aplikasi pertama dijalankan (`bootstrapAdmin`).
+Akun role lain dibuat admin lewat **Menu → Manajemen pengguna → +**.
+Wali murid mendaftar sendiri dari layar masuk (tab **Daftar Wali**).
+
+## Fitur (PRD §8)
+
+| Kode | Fitur | Status |
+|---|---|---|
+| F1 | Mading & pengumuman (target semua/kelas/role, Draf → Menunggu → Terbit/Ditolak) | ✅ |
+| F2 | Kalender agenda (admin = event sekolah, wali kelas = akademik kelasnya, booking) | ✅ |
+| F3 | Pengaduan fasilitas (foto, status Diterima → Diproses → Selesai/Ditolak) | ✅ |
+| F4 | Lapor & aspirasi (opsi anonim, penanggap admin/wali kelas) | ✅ |
+| F5 | Lost & found (Aktif → Diklaim → Selesai + klaim) | ✅ |
+| F6 | Booking fasilitas (cek bentrok, persetujuan admin, masuk kalender) | ✅ |
+| F7 | Koperasi sisi pembeli (QRIS statis + bukti bayar, status berjenjang) | ✅ |
+| F8 | Pengelolaan koperasi (produk, stok, verifikasi, rekap) | ✅ |
+| F9 | Nilai (angka + jenis, tanpa lampiran file) | ✅ |
+| F10 | Absen (Hadir/Sakit/Izin/Alpa per pertemuan) | ✅ |
+| F11 | Catatan guru (visibilitas internal / terlihat) | ✅ |
+| F12 | Persetujuan akun (wali murid disetujui wali kelas) | ✅ |
+| F13 | Persetujuan tautan wali ↔ anak (bisa lebih dari satu anak) | ✅ |
+| F14 | Notifikasi in-app + tanda dibaca | ✅ |
+| F15 | Persetujuan/pencabutan ketua organisasi (OSIS/ekskul) | ✅ |
+| §10 | Log persetujuan (audit: siapa, kapan, keputusan) | ✅ |
+
+## Peran & status tambahan
+
+- **siswa** — bisa punya status **ketua organisasi** (`jabatan`) → boleh posting
+  mading (lewat persetujuan) dan mengajukan booking.
+- **guru** — bisa punya status **wali kelas** (`waliKelas`) → menyetujui akun &
+  tautan wali murid kelasnya, menanggapi aspirasi kelasnya, menambah agenda
+  akademik kelasnya, melihat rekap nilai/absen/catatan kelasnya.
+- **wali murid** — mendaftar mandiri, disetujui wali kelas, dapat tertaut ke
+  lebih dari satu anak (pemilih anak di beranda).
+- **admin** — membuat akun, menetapkan jabatan & wali kelas, semua persetujuan,
+  manajemen kelas/siswa, audit log.
+- **koperasi** — produk, stok, verifikasi bukti bayar, status pesanan, rekap.
+
+## Model data
+
+```
+users/{uid}            uid, email, name, role, active, nis, kelas, nip, mapel[],
+                       waliKelas, jabatan{jenis,nama,sampai}, phone
+classes/{namaKelas}    nama, waliKelasUid, waliKelasName, tahunAjaran
+students/{nis}         name, kelas, uid, parentUids[], tahunAjaran
+parent_links/{nis}     studentId, studentName, kelas, parentUid, parentName,
+                       waliKelasUid, status, reason
+grades/{id}            nis, kelas, mapel, jenis, nilai, tanggal, guruUid,
+                       studentUid, parentUids[]
+attendance/{id}        nis, kelas, mapel, tanggal, status, pertemuan, guruUid,
+                       studentUid, parentUids[]
+teacher_notes/{id}     nis, kelas, text, visibility, guruUid, studentUid, parentUids[]
+madings/{id}           title, body, cat, emoji, targetType, targetValue, status,
+                       ownerUid, pinned, createdAt, publishedAt
+agendas/{id}           title, desc, date, jenis, kelas, ownerUid, source, bookingId
+complaints/{id}        loc, desc, imageUrl, status, note, ownerUid, kelas
+aspirations/{id}       body, anon, by, ownerUid, kelas, waliKelasUid, status, reply
+lf_items/{id}          name, kind, where, when, imageUrl, status, ownerUid
+lf_claims/{id}         itemId, itemName, by, ownerUid, desc, status
+facilities/{id}        name, emoji, location, active
+bookings/{id}          facilityId, date, start, end, purpose, status, ownerUid
+products/{id}          name, price, stock, cat, emoji, active
+orders/{id}            buyerUid, items[], total, method, proofUrl, status
+notifications/{id}     title, sub, toUid|toRole|toKelas, readBy[]
+approval_logs/{id}     type, targetId, targetName, actorUid, decision, reason, at
+```
+
+### Catatan keamanan
+
+`studentUid` dan `parentUids` sengaja didenormalisasi ke dokumen akademik supaya
+**query** siswa/wali bisa diverifikasi `firestore.rules` (rules tidak bisa
+membandingkan `resource.data` dengan hasil `get()` pada operasi list).
+Hal yang sama berlaku untuk `waliKelasUid` pada `parent_links` dan `aspirations`.
+
+Aturan akses lengkap ada di [`firestore.rules`](firestore.rules); aturan yang
+tidak tercantum = **DENY**.
+
+## Struktur kode
+
+```
+lib/
+  models/        role, user, session, academic, content, layanan, koperasi, notif
+  services/      firebase_service (satu pintu data), auth_service
+  views/
+    auth/        masuk + daftar wali murid
+    home/        shell 5 tab + beranda per role + role gate
+    mading/      daftar, detail, form + persetujuan admin
+    kalender/    kalender bulanan + form agenda
+    akademik/    nilai, absen, catatan guru
+    layanan/     pengaduan, aspirasi, lost & found
+    booking/     booking fasilitas
+    koperasi/    belanja, pesanan, kelola
+    admin/       pusat persetujuan, manajemen pengguna/kelas/siswa
+    notif/       lonceng + riwayat notifikasi
+  widgets/       design system (Card2, Pill, AppPage, dll)
+```
+
+## Yang belum termasuk (di luar lingkup PRD §4.2)
+
+- Unggah/pengumpulan tugas, pembelajaran daring, kuis/ujian online.
+- Payment gateway otomatis (koperasi memakai QRIS statis + bukti bayar manual).
+- Multi-sekolah / integrasi Dapodik.

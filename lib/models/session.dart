@@ -1,17 +1,53 @@
 import 'role.dart';
 import 'user.dart';
 
-/// State login saat ini. `user` diisi AuthService ketika login berhasil.
+/// State login saat ini (in-memory). Diisi oleh [AuthService] saat login.
 class Session {
-  static Role role = Role.siswa;
-  static String name = 'Alex Johnson';
   static AppUser? user;
-  static String? nis; // NIS siswa yang sedang login (untuk akses nilainya)
 
-  /// Nama ekskul yang diketuai pengguna ini (hanya siswa). Diatur admin.
-  static String? get ketuaOf => role == Role.siswa ? user?.ketuaOf : null;
-  static bool get isKetua => ketuaOf != null;
+  /// Anak yang sedang dilihat oleh wali murid (NIS). Satu wali bisa punya
+  /// lebih dari satu anak (PRD F13) — beranda menyediakan pemilih anak.
+  static String? activeChildNis;
+  static String? activeChildName;
+  static String? activeChildKelas;
 
-  /// Yang boleh membuat PENGUMUMAN: admin, guru, dan siswa ketua ekskul.
-  static bool get canAnnounce => role == Role.guru || role == Role.admin || isKetua;
+  static Role get role => user?.role ?? Role.siswa;
+  static String get name => user?.name ?? 'Pengguna';
+  static String? get uid => user?.uid;
+
+  // ---- Status tambahan ----
+  static bool get isWaliKelas => user?.isWaliKelas ?? false;
+  static bool get isKetua => user?.isKetua ?? false;
+  static String? get waliKelas => user?.waliKelas;
+  static String? get kelas => user?.kelas;
+  static String? get nis => user?.nis;
+
+  // ---- Hak akses turunan (PRD §7) ----
+  static bool get isAdmin => role == Role.admin;
+  static bool get isGuru => role == Role.guru;
+  static bool get isSiswa => role == Role.siswa;
+  static bool get isWali => role == Role.wali;
+  static bool get isKoperasi => role == Role.koperasi;
+
+  /// Boleh membuat posting mading (admin, guru, wali kelas, ketua organisasi).
+  static bool get canPost => isAdmin || isGuru || isKetua;
+
+  /// Posting dari selain admin wajib lewat persetujuan.
+  static bool get needsApproval => !isAdmin;
+
+  /// Boleh mengajukan booking fasilitas.
+  static bool get canBook => isGuru || isKetua;
+
+  /// Boleh menanggapi aspirasi (admin / wali kelas).
+  static bool get canReplyAspiration => isAdmin || isWaliKelas;
+
+  /// Boleh menyetujui akun & tautan wali murid.
+  static bool get canApproveWali => isAdmin || isWaliKelas;
+
+  static void clear() {
+    user = null;
+    activeChildNis = null;
+    activeChildName = null;
+    activeChildKelas = null;
+  }
 }

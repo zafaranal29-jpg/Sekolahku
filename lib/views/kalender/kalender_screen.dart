@@ -1,208 +1,342 @@
-import 'package:flutter/material.dart' hide Page;
+import 'package:flutter/material.dart';
 
 import 'package:sekolahku/core/theme.dart';
-import 'package:sekolahku/models/agenda.dart';
+import 'package:sekolahku/models/content.dart';
 import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/session.dart';
-import 'package:sekolahku/services/firebase_service.dart' as firebase_service;
-import 'package:sekolahku/services/notif_service.dart';
+import 'package:sekolahku/services/firebase_service.dart';
+import 'package:sekolahku/views/notif/notif_screen.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 
-/// Kalender agenda: semua role melihat, hanya admin yang menambah/mengubah/menghapus.
+/// Kalender agenda (PRD F2).
+///
+/// Sumber agenda: admin (event sekolah) dan wali kelas (akademik kelasnya).
+/// Booking yang disetujui otomatis ikut tampil.
 class KalenderScreen extends StatefulWidget {
   const KalenderScreen({super.key});
   @override
-  State<KalenderScreen> createState() => _KalenderState();
+  State<KalenderScreen> createState() => _KalenderScreenState();
 }
 
-class _KalenderState extends State<KalenderScreen> {
+class _KalenderScreenState extends State<KalenderScreen> {
   late DateTime month = DateTime(DateTime.now().year, DateTime.now().month);
-  DateTime? sel;
-  bool get admin => Session.role == Role.admin;
-  static bool same(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
+  DateTime? selected;
+  String jenis = 'Semua';
 
-  void openForm(BuildContext c, AgendaEvent? e) => go<bool>(c, EventForm(e: e)).then((r) {
-        if (r == true && mounted) setState(() {});
-      });
+  @override
+  Widget build(BuildContext c) => AppPage.named(
+        'Kalender',
+        back: false,
+        action: const NotifBell(),
+        fab: (Session.isAdmin || Session.isWaliKelas)
+            ? fabAdd(() => go(c, const AgendaForm()))
+            : null,
+        children: [
+          Card2(
+            child: Column(children: [
+              Row(children: [
+                IconButton(
+                  icon: const Icon(Icons.chevron_left),
+                  onPressed: () => setState(() =>
+                      month = DateTime(month.year, month.month - 1)),
+                ),
+                Expanded(
+                  child: Center(
+                    child: Text('${bulan[month.month - 1]} ${month.year}',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 15)),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.chevron_right),
+                  onPressed: () => setState(() =>
+                      month = DateTime(month.year, month.month + 1)),
+                ),
+              ]),
+              Row(children: [
+                for (final d in hariSingkat)
+                  Expanded(
+                    child: Center(
+                      child: Text(d,
+                          style:
+                              const TextStyle(color: kMuted, fontSize: 11)),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: 4),
+              StreamBuilder<List<AgendaEvent>>(
+                stream: FirebaseService.i.agendasStream(),
+                builder: (c, snap) {
+                  final all = snap.data ?? const <AgendaEvent>[];
+                  final visible = all.where(_visible).toList();
+                  return _MonthGrid(
+                    month: month,
+                    selected: selected,
+                    events: visible,
+                    onSelect: (d) => setState(() => selected = d),
+                  );
+                },
+              ),
+            ]),
+          ),
+          const SizedBox(height: 6),
+          Chips(['Semua', ...jenisAgendaList],
+              ['Semua', ...jenisAgendaList].indexOf(jenis),
+              (i) => setState(() => jenis = ['Semua', ...jenisAgendaList][i])),
+          StreamBuilder<List<AgendaEvent>>(
+            stream: FirebaseService.i.agendasStream(),
+            builder: (c, snap) {
+              if (!snap.hasData) return const LoadingBox();
+              final list = (snap.data ?? [])
+                  .where(_visible)
+                  .where((a) => selected == null ||
+                      (a.date.year == selected!.year &&
+                          a.date.month == selected!.month &&
+                          a.date.day == selected!.day))
+                  .toList();
+              if (list.isEmpty) {
+                return const EmptyState('📅', 'Tidak ada agenda',
+                    sub: 'Pilih tanggal lain atau ubah filter jenis agenda.');
+              }
+              return Column(children: [
+                for (final a in list) _agendaCard(c, a),
+              ]);
+            },
+          ),
+        ],
+      );
 
-  void detail(BuildContext c, AgendaEvent e) => showDialog<void>(
-      context: c,
-      builder: (x) => AlertDialog(
-          title: Text('${e.emoji} ${e.title}'),
-          content: Text('${fmtDate(e.date)}\n\n${e.desc}'),
-          actions: [TextButton(onPressed: () => Navigator.pop(x), child: const Text('Tutup'))]));
-
-  Widget cell(int n, int days, DateTime today, List<AgendaEvent> events) {
-    if (n < 1 || n > days) return const Expanded(child: SizedBox(height: 46));
-    final d = DateTime(month.year, month.month, n);
-    final has = events.any((e) => same(e.date, d));
-    final isSel = sel != null && same(sel!, d);
-    final isToday = same(d, today);
-    return Expanded(
-        child: GestureDetector(
-            onTap: () => setState(() => sel = isSel ? null : d),
-            child: Container(
-                height: 46,
-                margin: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                    color: isSel ? kPrimary : (isToday ? kSoft : Colors.transparent),
-                    borderRadius: BorderRadius.circular(14)),
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text('$n',
-                      style: TextStyle(fontWeight: FontWeight.w700, color: isSel ? Colors.white : kInk)),
-                  const SizedBox(height: 2),
-                  Container(
-                      width: 5,
-                      height: 5,
-                      decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: has ? (isSel ? Colors.white : kPrimary) : Colors.transparent)),
-                ]))));
+  bool _visible(AgendaEvent a) {
+    if (jenis != 'Semua' && a.jenis != jenis) return false;
+    // Siswa & wali hanya melihat agenda kelasnya + agenda umum.
+    if (Session.isSiswa || Session.isWali) {
+      final kelas = Session.isSiswa ? Session.kelas : Session.activeChildKelas;
+      return a.kelas == null || a.kelas == kelas;
+    }
+    if (Session.isWaliKelas) {
+      return a.kelas == null || a.kelas == Session.waliKelas || a.source == 'admin';
+    }
+    return true;
   }
+
+  Widget _agendaCard(BuildContext c, AgendaEvent a) => Card2(
+        child: Row(children: [
+          Container(
+            width: 54,
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(
+                color: kSoft, borderRadius: BorderRadius.circular(14)),
+            child: Column(children: [
+              Text('${a.date.day}',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 18)),
+              Text(bulan[a.date.month - 1].substring(0, 3),
+                  style: const TextStyle(color: kMuted, fontSize: 10)),
+            ]),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(a.title,
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  if (a.desc.isNotEmpty)
+                    Text(a.desc,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: kMuted, fontSize: 12)),
+                  Text(
+                      '${fmtTime(a.date)} · ${a.jenis}${a.kelas == null ? '' : ' · ${a.kelas}'}',
+                      style: const TextStyle(color: kMuted, fontSize: 11)),
+                ]),
+          ),
+          if (Session.isAdmin || a.ownerUid == Session.uid)
+            IconButton(
+              icon: const Icon(Icons.delete_outline, size: 18, color: kMuted),
+              onPressed: () => FirebaseService.i.deleteAgenda(a.id),
+            ),
+        ]),
+      );
+}
+
+class _MonthGrid extends StatelessWidget {
+  final DateTime month;
+  final DateTime? selected;
+  final List<AgendaEvent> events;
+  final ValueChanged<DateTime> onSelect;
+
+  const _MonthGrid({
+    required this.month,
+    required this.selected,
+    required this.events,
+    required this.onSelect,
+  });
 
   @override
   Widget build(BuildContext c) {
-    final days = DateUtils.getDaysInMonth(month.year, month.month);
-    final offset = DateTime(month.year, month.month, 1).weekday - 1;
-    final weeks = (offset + days + 6) ~/ 7;
+    final first = DateTime(month.year, month.month, 1);
+    final days = DateTime(month.year, month.month + 1, 0).day;
+    final offset = first.weekday - 1; // Senin = 0
+    final cells = <Widget>[];
+    for (var i = 0; i < offset; i++) {
+      cells.add(const SizedBox(height: 40));
+    }
     final today = DateTime.now();
-    return StreamBuilder<List<AgendaEvent>>(
-      stream: firebase_service.FirebaseService.i.agendasStream(),
-      builder: (context, snap) {
-        final events = (snap.data ?? const <AgendaEvent>[])
-            .where((e) => e.date.year == month.year && e.date.month == month.month)
-            .toList()
-          ..sort((a, b) => a.date.compareTo(b.date));
-        final shown = sel == null ? events : events.where((e) => same(e.date, sel!)).toList();
-        return Page('Kalender agenda', fab: admin ? fabAdd(() => openForm(c, null)) : null, [
-          Card2(
-              padding: const EdgeInsets.all(12),
-              child: Column(children: [
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  IconButton(
-                      onPressed: () => setState(() { month = DateTime(month.year, month.month - 1); sel = null; }),
-                      icon: const Icon(Icons.chevron_left)),
-                  Text('${bulan[month.month - 1]} ${month.year}',
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                  IconButton(
-                      onPressed: () => setState(() { month = DateTime(month.year, month.month + 1); sel = null; }),
-                      icon: const Icon(Icons.chevron_right)),
-                ]),
-                Row(children: [
-                  for (final d in ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'])
-                    Expanded(
-                        child: Center(child: Text(d, style: const TextStyle(color: kMuted, fontSize: 11)))),
-                ]),
-                const SizedBox(height: 4),
-                for (var w = 0; w < weeks; w++)
-                  Row(children: [
-                    for (var d = 0; d < 7; d++) cell(w * 7 + d - offset + 1, days, today, events)
-                  ]),
-              ])),
-          if (!admin)
-            const Padding(
-                padding: EdgeInsets.only(bottom: 4),
-                child: Text('Hanya admin yang dapat mengubah agenda.',
-                    style: TextStyle(color: kMuted, fontSize: 12))),
-          H(sel == null ? 'Agenda ${bulan[month.month - 1]}' : 'Agenda ${fmtDate(sel!)}'),
-          if (shown.isEmpty)
-            const Padding(
-                padding: EdgeInsets.all(30),
-                child: Center(child: Text('Tidak ada agenda', style: TextStyle(color: kMuted)))),
-          for (final e in shown)
-            infoRow(e.emoji, kSoft, e.title, '${fmtDate(e.date)} · ${e.desc}',
-                trailing: admin ? const Icon(Icons.edit_outlined, color: kMuted, size: 20) : null,
-                onTap: () => admin ? openForm(c, e) : detail(c, e)),
-        ]);
-      },
+    for (var d = 1; d <= days; d++) {
+      final date = DateTime(month.year, month.month, d);
+      final hasEvent = events.any((e) =>
+          e.date.year == date.year &&
+          e.date.month == date.month &&
+          e.date.day == date.day);
+      final isToday = today.year == date.year &&
+          today.month == date.month &&
+          today.day == date.day;
+      final isSel = selected != null &&
+          selected!.year == date.year &&
+          selected!.month == date.month &&
+          selected!.day == date.day;
+      cells.add(GestureDetector(
+        onTap: () => onSelect(date),
+        child: Container(
+          height: 40,
+          margin: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: isSel
+                ? kPrimary
+                : (isToday ? kSoft : Colors.transparent),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text('$d',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: isSel || isToday
+                        ? FontWeight.w700
+                        : FontWeight.w400,
+                    color: isSel ? Colors.white : kInk)),
+            if (hasEvent)
+              Container(
+                width: 4,
+                height: 4,
+                margin: const EdgeInsets.only(top: 2),
+                decoration: BoxDecoration(
+                    color: isSel ? Colors.white : kPrimary,
+                    shape: BoxShape.circle),
+              ),
+          ]),
+        ),
+      ));
+    }
+    return GridView.count(
+      crossAxisCount: 7,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      childAspectRatio: 1.1,
+      children: cells,
     );
   }
 }
 
-class EventForm extends StatefulWidget {
-  final AgendaEvent? e;
-  const EventForm({super.key, this.e});
+class AgendaForm extends StatefulWidget {
+  const AgendaForm({super.key});
   @override
-  State<EventForm> createState() => _EventFormState();
+  State<AgendaForm> createState() => _AgendaFormState();
 }
 
-class _EventFormState extends State<EventForm> {
-  static const emojis = ['📅', '📝', '🏆', '🎭', '🏖️', '🏫'];
-  late final title = TextEditingController(text: widget.e?.title);
-  late final desc = TextEditingController(text: widget.e?.desc);
-  late DateTime date = widget.e?.date ?? DateTime.now();
-  late int emo = widget.e == null ? 0 : emojis.indexOf(widget.e!.emoji).clamp(0, emojis.length - 1);
-  bool notif = false;
+class _AgendaFormState extends State<AgendaForm> {
+  final title = TextEditingController();
+  final desc = TextEditingController();
+  DateTime date = DateTime.now().add(const Duration(days: 1));
+  String jenis = 'Akademik';
+  String? kelas;
 
   @override
-  void dispose() {
-    title.dispose();
-    desc.dispose();
-    super.dispose();
-  }
-
-  Future<void> pick() async {
-    final d = await showDatePicker(
-        context: context,
-        initialDate: date,
-        firstDate: DateTime(2024),
-        lastDate: DateTime(2032));
-    if (d != null) setState(() => date = d);
-  }
-
-  Future<void> save() async {
-    if (title.text.trim().isEmpty) return toast(context, 'Judul agenda wajib diisi');
-    final e = widget.e;
-    if (e == null) {
-      await firebase_service.FirebaseService.i.addAgenda(
-          AgendaEvent(date, title.text.trim(), desc.text.trim(), emojis[emo]));
-    } else {
-      e
-        ..date = date
-        ..title = title.text.trim()
-        ..desc = desc.text.trim()
-        ..emoji = emojis[emo];
-      await firebase_service.FirebaseService.i.updateAgenda(e);
-    }
-    if (notif) {
-      NotifService.i.notify(emojis[emo], e == null ? 'Agenda baru' : 'Agenda diperbarui',
-          '${title.text.trim()} · ${fmtDate(date)}',
-          bg: kBlueBg);
-    }
-    if (mounted) Navigator.pop(context, true);
-  }
-
-  @override
-  Widget build(BuildContext c) => Page(widget.e == null ? 'Tambah agenda' : 'Ubah agenda',
-          bottom: Column(children: [
-            Btn('Simpan', save),
-            if (widget.e != null)
-              Btn('Hapus agenda', () async {
-                await firebase_service.FirebaseService.i.deleteAgenda(widget.e!);
-                if (c.mounted) Navigator.pop(c, true);
-              }, outlined: true),
+  Widget build(BuildContext c) => AppPage('Tambah agenda', [
+        Field('Judul agenda', controller: title),
+        Field('Keterangan', controller: desc, maxLines: 3),
+        Card2(
+          onTap: _pickDate,
+          child: Row(children: [
+            const Emoji('📅', size: 44),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Tanggal',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
+                    Text(fmtDateFull(date),
+                        style: const TextStyle(color: kMuted, fontSize: 12)),
+                  ]),
+            ),
+            const Icon(Icons.edit_outlined, size: 18, color: kMuted),
           ]),
-          [
-            Field('Judul agenda', controller: title),
-            Field('Keterangan (lokasi, jam, dll)', controller: desc, maxLines: 3),
-            const Text('Tanggal', style: TextStyle(color: kMuted, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            OutlinedButton.icon(
-                onPressed: pick,
-                icon: const Icon(Icons.calendar_month_outlined),
-                label: Text(fmtDate(date))),
-            const SizedBox(height: 12),
-            const Text('Ikon', style: TextStyle(color: kMuted, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            Chips(emojis, emo, (i) => setState(() => emo = i)),
-            Card2(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('🔔 Kirim notifikasi ke semua'),
-                    value: notif,
-                    activeThumbColor: kPrimary,
-                    onChanged: (v) => setState(() => notif = v))),
-          ]);
+        ),
+        const SizedBox(height: 6),
+        const Text('Jenis agenda',
+            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+        const SizedBox(height: 6),
+        Chips(jenisAgendaList, jenisAgendaList.indexOf(jenis),
+            (i) => setState(() => jenis = jenisAgendaList[i])),
+        if (Session.isWaliKelas) ...[
+          const SizedBox(height: 6),
+          Card2(
+            child: Row(children: [
+              const Emoji('🏫', size: 44),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Khusus kelas',
+                          style: TextStyle(fontWeight: FontWeight.w700)),
+                      Text(
+                          kelas ?? 'Semua kelas (${Session.waliKelas})',
+                          style:
+                              const TextStyle(color: kMuted, fontSize: 12)),
+                    ]),
+              ),
+              Switch(
+                value: kelas != null,
+                activeThumbColor: kPrimary,
+                onChanged: (v) => setState(
+                    () => kelas = v ? Session.waliKelas : null),
+              ),
+            ]),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Btn('Simpan agenda', () async {
+          if (title.text.trim().isEmpty) {
+            toast(c, 'Judul wajib diisi');
+            return;
+          }
+          await FirebaseService.i.addAgenda(AgendaEvent(
+            id: '',
+            title: title.text.trim(),
+            desc: desc.text.trim(),
+            emoji: jenis == 'Ujian' ? '📝' : (jenis == 'Akademik' ? '📚' : '🎉'),
+            date: date,
+            jenis: jenis,
+            kelas: kelas,
+            ownerUid: Session.uid ?? '',
+            ownerName: Session.name,
+            source: Session.isAdmin ? 'admin' : 'waliKelas',
+          ));
+          if (c.mounted) Navigator.pop(c);
+        }),
+      ]);
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: date,
+      firstDate: DateTime.now().subtract(const Duration(days: 365)),
+      lastDate: DateTime.now().add(const Duration(days: 730)),
+    );
+    if (picked != null) {
+      setState(() => date = DateTime(picked.year, picked.month, picked.day, 8));
+    }
+  }
 }

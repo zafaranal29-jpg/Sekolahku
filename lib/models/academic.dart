@@ -1,0 +1,308 @@
+import 'role.dart';
+
+/// Data ringkas siswa (koleksi `students/{nis}`).
+class Student {
+  final String nis;
+  final String name;
+  final String kelas;
+  final String? uid; // akun Auth siswa (kalau sudah dibuat)
+  final String tahunAjaran;
+
+  const Student({
+    required this.nis,
+    required this.name,
+    required this.kelas,
+    this.uid,
+    this.tahunAjaran = '2026/2027',
+  });
+
+  static Student fromDoc(String nis, Map<String, dynamic> d) => Student(
+        nis: nis,
+        name: (d['name'] as String?) ?? 'Siswa',
+        kelas: (d['kelas'] as String?) ?? '-',
+        uid: d['uid'] as String?,
+        tahunAjaran: (d['tahunAjaran'] as String?) ?? '2026/2027',
+      );
+
+  Map<String, dynamic> toMap() => {
+        'name': name,
+        'kelas': kelas,
+        if (uid != null) 'uid': uid,
+        'tahunAjaran': tahunAjaran,
+      };
+}
+
+/// Nilai (PRD F9): angka + jenis penilaian, tanpa lampiran file.
+class Grade {
+  final String id;
+  final String nis;
+  final String kelas;
+  final String mapel;
+  final String jenis; // Tugas | Ulangan Harian | UTS | UAS | Praktik | Sikap
+  final double nilai;
+  final DateTime tanggal;
+  final String guruUid;
+  final String guruName;
+  final String tahunAjaran;
+
+  const Grade({
+    required this.id,
+    required this.nis,
+    required this.kelas,
+    required this.mapel,
+    required this.jenis,
+    required this.nilai,
+    required this.tanggal,
+    required this.guruUid,
+    required this.guruName,
+    this.tahunAjaran = '2026/2027',
+  });
+
+  static Grade fromDoc(String id, Map<String, dynamic> d) => Grade(
+        id: id,
+        nis: (d['nis'] as String?) ?? '',
+        kelas: (d['kelas'] as String?) ?? '',
+        mapel: (d['mapel'] as String?) ?? '',
+        jenis: (d['jenis'] as String?) ?? 'Tugas',
+        nilai: (d['nilai'] as num?)?.toDouble() ?? 0,
+        tanggal: parseTs(d['tanggal']) ?? DateTime.now(),
+        guruUid: (d['guruUid'] as String?) ?? '',
+        guruName: (d['guruName'] as String?) ?? '',
+        tahunAjaran: (d['tahunAjaran'] as String?) ?? '2026/2027',
+      );
+
+  Map<String, dynamic> toMap() => {
+        'nis': nis,
+        'kelas': kelas,
+        'mapel': mapel,
+        'jenis': jenis,
+        'nilai': nilai,
+        'tanggal': tanggal.toIso8601String(),
+        'guruUid': guruUid,
+        'guruName': guruName,
+        'tahunAjaran': tahunAjaran,
+      };
+}
+
+/// Absen per pertemuan (PRD F10).
+class Attendance {
+  final String id;
+  final String nis;
+  final String kelas;
+  final String mapel;
+  final DateTime tanggal;
+  final String status; // Hadir | Sakit | Izin | Alpa
+  final int pertemuan;
+  final String guruUid;
+  final String guruName;
+
+  const Attendance({
+    required this.id,
+    required this.nis,
+    required this.kelas,
+    required this.mapel,
+    required this.tanggal,
+    required this.status,
+    required this.pertemuan,
+    required this.guruUid,
+    required this.guruName,
+  });
+
+  static Attendance fromDoc(String id, Map<String, dynamic> d) => Attendance(
+        id: id,
+        nis: (d['nis'] as String?) ?? '',
+        kelas: (d['kelas'] as String?) ?? '',
+        mapel: (d['mapel'] as String?) ?? '',
+        tanggal: parseTs(d['tanggal']) ?? DateTime.now(),
+        status: (d['status'] as String?) ?? 'Hadir',
+        pertemuan: (d['pertemuan'] as num?)?.toInt() ?? 1,
+        guruUid: (d['guruUid'] as String?) ?? '',
+        guruName: (d['guruName'] as String?) ?? '',
+      );
+
+  Map<String, dynamic> toMap() => {
+        'nis': nis,
+        'kelas': kelas,
+        'mapel': mapel,
+        'tanggal': tanggal.toIso8601String(),
+        'status': status,
+        'pertemuan': pertemuan,
+        'guruUid': guruUid,
+        'guruName': guruName,
+      };
+}
+
+/// Catatan guru (PRD F11). Visibilitas: internal (guru + wali kelas) atau
+/// terlihat (siswa + wali murid).
+class TeacherNote {
+  final String id;
+  final String nis;
+  final String kelas;
+  final String text;
+  final String visibility; // 'internal' | 'terlihat'
+  final String guruUid;
+  final String guruName;
+  final DateTime createdAt;
+
+  const TeacherNote({
+    required this.id,
+    required this.nis,
+    required this.kelas,
+    required this.text,
+    required this.visibility,
+    required this.guruUid,
+    required this.guruName,
+    required this.createdAt,
+  });
+
+  bool get terlihat => visibility == 'terlihat';
+
+  static TeacherNote fromDoc(String id, Map<String, dynamic> d) => TeacherNote(
+        id: id,
+        nis: (d['nis'] as String?) ?? '',
+        kelas: (d['kelas'] as String?) ?? '',
+        text: (d['text'] as String?) ?? '',
+        visibility: (d['visibility'] as String?) ?? 'internal',
+        guruUid: (d['guruUid'] as String?) ?? '',
+        guruName: (d['guruName'] as String?) ?? '',
+        createdAt: parseTs(d['createdAt']) ?? DateTime.now(),
+      );
+
+  Map<String, dynamic> toMap() => {
+        'nis': nis,
+        'kelas': kelas,
+        'text': text,
+        'visibility': visibility,
+        'guruUid': guruUid,
+        'guruName': guruName,
+        'createdAt': createdAt.toIso8601String(),
+      };
+}
+
+/// Kelas + wali kelas per tahun ajaran (koleksi `classes/{namaKelas}`).
+class SchoolClass {
+  final String nama;
+  final String waliKelasUid;
+  final String waliKelasName;
+  final String tahunAjaran;
+
+  const SchoolClass({
+    required this.nama,
+    required this.waliKelasUid,
+    required this.waliKelasName,
+    this.tahunAjaran = '2026/2027',
+  });
+
+  static SchoolClass fromDoc(String nama, Map<String, dynamic> d) => SchoolClass(
+        nama: nama,
+        waliKelasUid: (d['waliKelasUid'] as String?) ?? '',
+        waliKelasName: (d['waliKelasName'] as String?) ?? '',
+        tahunAjaran: (d['tahunAjaran'] as String?) ?? '2026/2027',
+      );
+
+  Map<String, dynamic> toMap() => {
+        'nama': nama,
+        'waliKelasUid': waliKelasUid,
+        'waliKelasName': waliKelasName,
+        'tahunAjaran': tahunAjaran,
+      };
+}
+
+/// Tautan wali murid ↔ siswa (koleksi `parent_links/{nis}`).
+class ParentLink {
+  final String nis;
+  final String studentName;
+  final String kelas;
+  final String parentUid;
+  final String parentName;
+  final String waliKelasUid; // guru wali kelas saat pengajuan (untuk query rules)
+  final String status; // Menunggu | Disetujui | Ditolak
+  final String? reason;
+  final DateTime? createdAt;
+
+  const ParentLink({
+    required this.nis,
+    required this.studentName,
+    required this.kelas,
+    required this.parentUid,
+    required this.parentName,
+    this.waliKelasUid = '',
+    required this.status,
+    this.reason,
+    this.createdAt,
+  });
+
+  bool get approved => status == 'Disetujui';
+
+  static ParentLink fromDoc(String nis, Map<String, dynamic> d) => ParentLink(
+        nis: nis,
+        studentName: (d['studentName'] as String?) ?? '',
+        kelas: (d['kelas'] as String?) ?? '',
+        parentUid: (d['parentUid'] as String?) ?? '',
+        parentName: (d['parentName'] as String?) ?? '',
+        waliKelasUid: (d['waliKelasUid'] as String?) ?? '',
+        status: (d['status'] as String?) ?? 'Menunggu',
+        reason: d['reason'] as String?,
+        createdAt: parseTs(d['createdAt']),
+      );
+
+  Map<String, dynamic> toMap() => {
+        'studentId': nis,
+        'studentName': studentName,
+        'kelas': kelas,
+        'parentUid': parentUid,
+        'parentName': parentName,
+        'waliKelasUid': waliKelasUid,
+        'status': status,
+        if (reason != null) 'reason': reason,
+        if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
+      };
+}
+
+/// Log persetujuan (PRD §10 audit).
+class ApprovalLog {
+  final String id;
+  final String type; // akun | tautan | ketua | mading | booking
+  final String targetId;
+  final String targetName;
+  final String actorUid;
+  final String actorName;
+  final String decision; // Disetujui | Ditolak
+  final String? reason;
+  final DateTime at;
+
+  const ApprovalLog({
+    required this.id,
+    required this.type,
+    required this.targetId,
+    required this.targetName,
+    required this.actorUid,
+    required this.actorName,
+    required this.decision,
+    this.reason,
+    required this.at,
+  });
+
+  static ApprovalLog fromDoc(String id, Map<String, dynamic> d) => ApprovalLog(
+        id: id,
+        type: (d['type'] as String?) ?? '',
+        targetId: (d['targetId'] as String?) ?? '',
+        targetName: (d['targetName'] as String?) ?? '',
+        actorUid: (d['actorUid'] as String?) ?? '',
+        actorName: (d['actorName'] as String?) ?? '',
+        decision: (d['decision'] as String?) ?? '',
+        reason: d['reason'] as String?,
+        at: parseTs(d['at']) ?? DateTime.now(),
+      );
+
+  Map<String, dynamic> toMap() => {
+        'type': type,
+        'targetId': targetId,
+        'targetName': targetName,
+        'actorUid': actorUid,
+        'actorName': actorName,
+        'decision': decision,
+        if (reason != null) 'reason': reason,
+        'at': at.toIso8601String(),
+      };
+}

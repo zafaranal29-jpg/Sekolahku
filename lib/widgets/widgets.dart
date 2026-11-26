@@ -56,10 +56,16 @@ class Pill extends StatelessWidget {
   const Pill(this.t, {super.key, this.bg = kSoft, this.fg = kPrimary});
   factory Pill.status(String s) {
     final (bg, fg) = switch (s) {
-      'Selesai' || 'Disetujui' || 'Tersedia' || 'Ditemukan' || 'Diverifikasi' || 'Aktif' => (kGreenBg, kGreen),
-      'Dibatalkan' || 'Ditolak' || 'Penuh' => (kRedBg, kRed),
-      'Diterima' || 'Diklaim' || 'Sudah memilih' => (kSoft, kPrimary),
-      _ => (kYellowBg, kAmber),
+      'Selesai' || 'Disetujui' || 'Terbit' || 'Aktif' || 'Hadir' || 'Dikonfirmasi' ||
+      'Siap Diambil' || 'Diverifikasi' || 'Ditemukan' =>
+        (kGreenBg, kGreen),
+      'Ditolak' || 'Dibatalkan' || 'Alpa' || 'Penuh' => (kRedBg, kRed),
+      'Diterima' || 'Diklaim' || 'Diproses' || 'Ditanggapi' || 'Sakit' || 'Izin' =>
+        (kBlueBg, Color(0xFF2563EB)),
+      'Menunggu' || 'Menunggu Verifikasi' || 'Menunggu Persetujuan' || 'Terkirim' ||
+      'Draf' =>
+        (kYellowBg, kAmber),
+      _ => (kSoft, kPrimary),
     };
     return Pill(s, bg: bg, fg: fg);
   }
@@ -155,12 +161,22 @@ class Chips extends StatelessWidget {
       ]));
 }
 
-class Page extends StatelessWidget {
+class AppPage extends StatelessWidget {
   final String title;
   final List<Widget> children;
   final Widget? bottom, action, fab;
   final bool back;
-  const Page(this.title, this.children, {super.key, this.bottom, this.action, this.fab, this.back = true});
+  const AppPage(this.title, this.children,
+      {super.key, this.bottom, this.action, this.fab, this.back = true});
+
+  /// Varian dengan argumen bernama (dipakai layar yang punya banyak parameter).
+  const AppPage.named(this.title,
+      {super.key,
+      required this.children,
+      this.bottom,
+      this.action,
+      this.fab,
+      this.back = true});
   @override
   Widget build(BuildContext c) => Scaffold(
       floatingActionButton: fab,
@@ -306,3 +322,76 @@ Widget statBox(String n, String label, Color bg) => Expanded(
           Text(n, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
           Text(label, style: const TextStyle(color: kMuted, fontSize: 12)),
         ])));
+
+/// Keadaan kosong yang ramah.
+class EmptyState extends StatelessWidget {
+  final String emoji;
+  final String title;
+  final String? sub;
+  const EmptyState(this.emoji, this.title, {super.key, this.sub});
+  @override
+  Widget build(BuildContext c) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
+        child: Column(children: [
+          Text(emoji, style: const TextStyle(fontSize: 44)),
+          const SizedBox(height: 10),
+          Text(title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+          if (sub != null) ...[
+            const SizedBox(height: 4),
+            Text(sub!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: kMuted, fontSize: 12)),
+          ],
+        ]),
+      );
+}
+
+class LoadingBox extends StatelessWidget {
+  const LoadingBox({super.key});
+  @override
+  Widget build(BuildContext c) => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(child: CircularProgressIndicator()),
+      );
+}
+
+/// Baris info ringkas: label di kiri, nilai di kanan.
+Widget kv(String k, String v) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(
+            width: 120,
+            child: Text(k, style: const TextStyle(color: kMuted, fontSize: 12))),
+        Expanded(
+            child: Text(v,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+      ]),
+    );
+
+/// Kartu ringkasan dengan aksi opsional.
+Widget actionCard({
+  required String emoji,
+  required String title,
+  required String sub,
+  VoidCallback? onTap,
+  Widget? trailing,
+  Color bg = kSoft,
+}) =>
+    Card2(
+      onTap: onTap,
+      child: Row(children: [
+        Emoji(emoji, bg: bg),
+        const SizedBox(width: 12),
+        Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(sub,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: kMuted, fontSize: 12)),
+        ])),
+        if (trailing != null) trailing,
+      ]),
+    );

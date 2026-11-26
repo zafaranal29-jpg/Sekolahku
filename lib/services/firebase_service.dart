@@ -1,1010 +1,1292 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart' hide Order;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show Color;
 
-import 'package:sekolahku/core/theme.dart';
-import 'package:sekolahku/models/aduan.dart';
-import 'package:sekolahku/models/agenda.dart';
-import 'package:sekolahku/models/akademik.dart';
-import 'package:sekolahku/models/booking.dart';
-import 'package:sekolahku/models/complaint.dart';
-import 'package:sekolahku/models/lost_found.dart';
-import 'package:sekolahku/models/mading.dart';
+import 'package:sekolahku/firebase_options.dart';
+import 'package:sekolahku/models/academic.dart';
+import 'package:sekolahku/models/content.dart';
+import 'package:sekolahku/models/koperasi.dart';
+import 'package:sekolahku/models/layanan.dart';
 import 'package:sekolahku/models/notif.dart';
-import 'package:sekolahku/models/order.dart';
-import 'package:sekolahku/models/product.dart';
-import 'package:sekolahku/models/report.dart';
 import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/models/user.dart';
 
-/// Service Firebase riil untuk autentikasi dan database Firestore.
+/// Satu-satunya pintu data aplikasi (Firebase Auth + Firestore + Storage).
+///
+/// Prinsip:
+/// - Query hanya memakai filter *equality* (tanpa `orderBy`) supaya tidak
+///   butuh composite index; pengurutan dilakukan di Dart.
+/// - Semua tulis-menulis mencatat `ApprovalLog` untuk jejak audit (PRD §10).
 class FirebaseService {
   static final FirebaseService i = FirebaseService._();
   FirebaseService._();
 
-  bool get _fbReady => Firebase.apps.isNotEmpty;
+  bool _ready = false;
+  bool get ready => _ready;
 
-  FirebaseAuth get _auth => FirebaseAuth.instance;
-  FirebaseFirestore get _db => FirebaseFirestore.instance;
-  FirebaseStorage get _storage => FirebaseStorage.instance;
+  FirebaseAuth get auth => FirebaseAuth.instance;
+  FirebaseFirestore get db => FirebaseFirestore.instance;
+  FirebaseStorage get storage => FirebaseStorage.instance;
 
-  FirebaseAuth get auth => _auth;
-  FirebaseFirestore get db => _db;
+  String get uid => auth.currentUser?.uid ?? '';
 
-  // ===================== AUTENTIKASI =====================
+  Future<void> init() async {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform);
+    }
+    _ready = true;
+  }
 
-  /// Daftar akun baru: buat akun di Firebase Auth + simpan dokumen di Firestore `users`.
-  /// Akun berstatus `isActive: false` (menunggu persetujuan admin).
-  Future<AppUser> register({
-    required String email,
-    required String password,
-    required String name,
-    required Role role,
-    String? studentNis, // khusus Ortu (NIS anak) atau Siswa (NIS sendiri)
-  }) async {
-    final cred = await _auth.createUserWithEmailAndPassword(
+  static const _tahunAjaran = '2026/2027';
+
+  // =====================================================================
+  // AUTH
+  // =====================================================================
+
+  /// Login: Firebase Auth → dokumen `users/{uid}` → cek `active`.
+  Future<AppUser> login({required String email, required String password}) async {
+    final cred = await auth.signInWithEmailAndPassword(
       email: email.trim(),
       password: password,
     );
-    final uid = cred.user!.uid;
+    final u = cred.user!;
+    final doc = await db.collection('users').doc(u.uid).get();
+    if (!doc.exists) {
+      await auth.signOut();
+      throw Exception(
+          'Data pengguna tidak ditemukan. Hubungi admin sekolah untuk melengkapi akun.');
+    }
+    final user = AppUser.fromDoc(u.uid, doc.data()!);
+    if (!user.active) {
+      await auth.signOut();
+      throw Exception(
+          'Akun Anda belum disetujui. Hubungi wali kelas atau admin sekolah.');
+    }
+    Session.user = user;
+    return user;
+  }
 
-    final info = switch (role) {
-      Role.guru => 'Guru · Menunggu aktivasi',
-      Role.ortu => 'Orang Tua / Wali · Menunggu aktivasi',
-      Role.admin => 'Admin · Menunggu aktivasi',
-      Role.koperasi => 'Petugas Koperasi · Menunggu aktivasi',
-      _ => 'Siswa · Menunggu aktivasi',
-    };
+  Future<void> logout() async {
+    await auth.signOut();
+    Session.clear();
+  }
 
-    final userDoc = {
-      'uid': uid,
+  /// Registrasi mandiri HANYA untuk wali murid (PRD F12).
+  /// Akun dibuat nonaktif dan menunggu persetujuan wali kelas.
+  Future<void> registerWali({
+    required String name,
+    required String email,
+    required String password,
+    required String phone,
+    required String nis,
+    required String studentName,
+    required String kelas,
+  }) async {
+    final cred = await auth.createUserWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+    final u = cred.user!;
+    await db.collection('users').doc(u.uid).set({
+      'uid': u.uid,
       'email': email.trim(),
       'name': name.trim(),
-      'role': role.name,
-      'info': info,
-      'active': false, // semua akun baru nonaktif, menunggu ACC admin
-      'saldo': 0,
-      'createdAt': FieldValue.serverTimestamp(),
-      // NIS siswa disimpan supaya siswa bisa membaca nilai dirinya sendiri.
-      if (role == Role.siswa && studentNis != null && studentNis.isNotEmpty)
-        'nis': studentNis.trim(),
-    };
-
-    await _db.collection('users').doc(uid).set(userDoc);
-
-    // Jika ortu mendaftar dan menyertakan NIS anak.
-    // Doc id = NIS anak (studentId) supaya Security Rules `iAmOrtuOf`
-    // bisa memverifikasi relasi lewat get() deterministik.
-    if (role == Role.ortu && studentNis != null && studentNis.isNotEmpty) {
-      await _db.collection('parent_links').doc(studentNis.trim()).set({
-        'parentUid': uid,
-        'parentName': name.trim(),
-        'studentId': studentNis.trim(),
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-    }
-
-    // Akun baru berstatus nonaktif: keluar dari sesi Auth agar tidak "seakan login".
-    await _auth.signOut();
-
-    return AppUser(name.trim(), info, role, false);
+      'role': Role.wali.name,
+      'active': false,
+      'phone': phone.trim(),
+      'createdAt': DateTime.now().toIso8601String(),
+    });
+    // Pengajuan tautan anak ikut dibuat (menunggu persetujuan wali kelas).
+    await db.collection('parent_links').doc(nis.trim()).set({
+      'studentId': nis.trim(),
+      'studentName': studentName.trim(),
+      'kelas': kelas,
+      'parentUid': u.uid,
+      'parentName': name.trim(),
+      'waliKelasUid': await _waliKelasUidFor(kelas),
+      'status': 'Menunggu',
+      'createdAt': DateTime.now().toIso8601String(),
+    });
+    await auth.signOut();
   }
 
-  /// Login riil: periksa kredensial ke Firebase Auth + ambil role & status dari Firestore.
-  Future<AppUser> login({
+  /// Admin membuat akun role apa pun kecuali wali murid (PRD F12).
+  ///
+  /// Memakai instance Firebase kedua supaya sesi admin yang sedang login
+  /// tidak tergeser oleh `createUserWithEmailAndPassword`.
+  Future<AppUser> createAccount({
+    required String name,
     required String email,
     required String password,
+    required Role role,
+    String? nis,
+    String? kelas,
+    String? nip,
+    List<String> mapel = const [],
+    String? waliKelas,
+    String? phone,
   }) async {
-    final cred = await _auth.signInWithEmailAndPassword(
+    FirebaseApp app;
+    try {
+      app = Firebase.app('provisioning');
+    } on FirebaseException {
+      app = await Firebase.initializeApp(
+        name: 'provisioning',
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    }
+    final secondary = FirebaseAuth.instanceFor(app: app);
+    final cred = await secondary.createUserWithEmailAndPassword(
       email: email.trim(),
       password: password,
     );
-    final uid = cred.user!.uid;
+    final newUid = cred.user!.uid;
+    await secondary.signOut();
 
-    final doc = await _db.collection('users').doc(uid).get();
-    if (!doc.exists) {
-      throw Exception('Data pengguna tidak ditemukan di database.');
-    }
-
-    final data = doc.data()!;
-    final bool active = data['active'] ?? false;
-    if (!active) {
-      await _auth.signOut();
-      throw Exception(
-          'Akun Anda belum diaktifkan oleh pihak sekolah. Silakan hubungi admin TU.');
-    }
-
-    final roleStr = data['role'] as String? ?? 'siswa';
-    final role = Role.values.firstWhere(
-      (r) => r.name == roleStr,
-      orElse: () => Role.siswa,
+    final user = AppUser(
+      uid: newUid,
+      email: email.trim(),
+      name: name.trim(),
+      role: role,
+      active: true,
+      nis: role == Role.siswa ? nis : null,
+      kelas: role == Role.siswa ? kelas : null,
+      nip: role == Role.guru ? nip : null,
+      mapel: role == Role.guru ? mapel : const [],
+      waliKelas: role == Role.guru ? waliKelas : null,
+      phone: phone,
+      info: roleLabel(role),
+      createdAt: DateTime.now(),
     );
-    final name = data['name'] as String? ?? 'Pengguna';
-    final info = data['info'] as String? ?? roleLabel(role);
-    final nis = data['nis'] as String?;
 
-    final appUser = AppUser(name, info, role, active, nis: nis);
+    await db.collection('users').doc(newUid).set({
+      ...user.toMap(),
+      'createdAt': DateTime.now().toIso8601String(),
+    });
 
-    // Set sesi saat ini
-    Session.role = role;
-    Session.name = name;
-    Session.user = appUser;
-    Session.nis = nis;
-
-    return appUser;
+    if (role == Role.siswa && nis != null && nis.isNotEmpty) {
+      await db.collection('students').doc(nis).set({
+        'name': name.trim(),
+        'kelas': kelas ?? '',
+        'uid': newUid,
+        'tahunAjaran': _tahunAjaran,
+      }, SetOptions(merge: true));
+    }
+    if (role == Role.guru && waliKelas != null && waliKelas.isNotEmpty) {
+      await db.collection('classes').doc(waliKelas).set({
+        'nama': waliKelas,
+        'waliKelasUid': newUid,
+        'waliKelasName': name.trim(),
+        'tahunAjaran': _tahunAjaran,
+      }, SetOptions(merge: true));
+    }
+    await log(
+      type: 'akun',
+      targetId: newUid,
+      targetName: name.trim(),
+      decision: 'Disetujui',
+      reason: 'Dibuat admin',
+    );
+    return user;
   }
 
-  /// Logout
-  Future<void> logout() async {
-    await _auth.signOut();
-  }
-
-  /// Bootstrap: buat akun admin pertama (first-run) lalu seed data awal.
-  ///
-  /// Idempoten — jika email admin sudah terdaftar, langsung berhenti.
-  /// Bekerja di bawah rules produksi lewat aturan khusus `isBootstrapAdmin`
-  /// (hanya mengizinkan admin pertama dengan email hardcoded ini). Untuk
-  /// produksi nyata, sebaiknya admin dibuat manual via Console dan rule
-  /// bootstrap ini dihapus.
+  /// Bootstrap admin pertama (idempoten) + perbaikan mandiri kalau dokumen
+  /// admin ada tapi `active` masih false.
   Future<bool> bootstrapAdmin({
     String email = 'admin@sekolahku.id',
     String password = 'AdminSekolahku2026',
   }) async {
-    // 1. Buat akun Auth admin; kalau email sudah ada, admin sudah pernah
-    //    di-bootstrap → tidak usah lanjut.
-    UserCredential cred;
     try {
-      cred = await _auth.createUserWithEmailAndPassword(
+      final cred = await auth.createUserWithEmailAndPassword(
           email: email, password: password);
+      final u = cred.user!;
+      await db.collection('users').doc(u.uid).set({
+        'uid': u.uid,
+        'email': email,
+        'name': 'Admin Sekolah',
+        'role': Role.admin.name,
+        'active': true,
+        'info': 'Administrator',
+        'createdAt': DateTime.now().toIso8601String(),
+      });
+      await auth.signOut();
+      return true;
     } on FirebaseAuthException catch (e) {
-      if (e.code == 'email-already-in-use') return false;
-      rethrow;
+      if (e.code != 'email-already-in-use') rethrow;
+      // Sudah ada: coba pulihkan bila dokumennya hilang / nonaktif.
+      try {
+        final cred =
+            await auth.signInWithEmailAndPassword(email: email, password: password);
+        final u = cred.user!;
+        final ref = db.collection('users').doc(u.uid);
+        final doc = await ref.get();
+        if (!doc.exists) {
+          await ref.set({
+            'uid': u.uid,
+            'email': email,
+            'name': 'Admin Sekolah',
+            'role': Role.admin.name,
+            'active': true,
+            'info': 'Administrator',
+            'createdAt': DateTime.now().toIso8601String(),
+          });
+        } else if (doc.data()?['active'] != true) {
+          // Pulihkan admin bawaan yang tidak sengaja dinonaktifkan.
+          await ref.update({'active': true});
+        }
+        await auth.signOut();
+      } catch (e) {
+        debugPrint('bootstrap repair dilewati: $e');
+      }
+      return false;
     }
-    final uid = cred.user!.uid;
-
-    // 2. Tulis dokumen admin yang SUDAH AKTIF (role admin). Diizinkan rules
-    //    lewat branch `isBootstrapAdmin`.
-    await _db.collection('users').doc(uid).set({
-      'uid': uid,
-      'email': email,
-      'name': 'Admin Sekolah',
-      'role': Role.admin.name,
-      'info': 'Admin Sekolah',
-      'active': true,
-      'saldo': 0,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-
-    // 3. Seed data referensi awal (siswa, nilai, produk, relasi guru) sebagai
-    //    admin, selagi sesi admin-nya masih aktif.
-    await seedInitialDataIfEmpty();
-
-    // Jangan biarkan sesi admin tertinggal dari proses bootstrap.
-    await _auth.signOut();
-    return true;
   }
 
-  // ============ MANAJEMEN PENGGUNA (ADMIN) ============
+  // =====================================================================
+  // USERS
+  // =====================================================================
 
-  /// Stream daftar pengguna riil dari Firestore (`users`), terurut nama.
-  /// Tanpa `orderBy` Firestore supaya setiap dokumen selalu tampil (agar tidak
-  /// ada dokumen yang diam-diam hilang saat field pengurutnya belum lengkap).
   Stream<List<AppUser>> usersStream() {
-    if (!_fbReady) return const Stream.empty();
-    return _db.collection('users').snapshots().map((snap) {
-      final list = snap.docs.map(_userFromDoc).toList();
-      list.sort((a, b) => a.name.compareTo(b.name));
+    if (!_ready) return Stream.value(const []);
+    return db.collection('users').snapshots().map((s) {
+      final list = s.docs
+          .map((d) => AppUser.fromDoc(d.id, d.data()))
+          .toList()
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       return list;
     });
   }
 
-  AppUser _userFromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final d = doc.data() ?? const <String, dynamic>{};
-    final roleStr = d['role'] as String? ?? 'siswa';
-    final role = Role.values.firstWhere(
-      (r) => r.name == roleStr,
-      orElse: () => Role.siswa,
+  Future<AppUser?> userOnce(String uid) async {
+    final doc = await db.collection('users').doc(uid).get();
+    if (!doc.exists) return null;
+    return AppUser.fromDoc(doc.id, doc.data()!);
+  }
+
+  Future<void> setUserActive({required String uid, required bool active}) =>
+      db.collection('users').doc(uid).update({'active': active});
+
+  Future<void> updateProfile({required String uid, String? name, String? phone}) =>
+      db.collection('users').doc(uid).update({
+        if (name != null && name.isNotEmpty) 'name': name,
+        if (phone != null) 'phone': phone,
+      });
+
+  /// Admin menetapkan / mencabut jabatan ketua organisasi (PRD F15).
+  Future<void> setJabatan({
+    required String uid,
+    required String studentName,
+    Jabatan? jabatan,
+  }) async {
+    await db.collection('users').doc(uid).update({
+      'jabatan': jabatan == null ? FieldValue.delete() : jabatan.toMap(),
+    });
+    await log(
+      type: 'ketua',
+      targetId: uid,
+      targetName: studentName,
+      decision: jabatan == null ? 'Ditolak' : 'Disetujui',
+      reason: jabatan == null ? 'Dicabut' : 'Ditetapkan sebagai ${jabatan.label}',
     );
-    return AppUser(
-      d['name'] as String? ?? 'Pengguna',
-      d['info'] as String? ?? roleLabel(role),
-      role,
-      d['active'] == true,
-      ketuaOf: d['ketuaOf'] as String?,
-      uid: doc.id,
-      nis: d['nis'] as String?,
+  }
+
+  Future<void> setWaliKelas({
+    required String guruUid,
+    required String guruName,
+    String? kelas,
+  }) async {
+    await db.collection('users').doc(guruUid).update({
+      'waliKelas': kelas ?? FieldValue.delete(),
+    });
+    if (kelas != null && kelas.isNotEmpty) {
+      await db.collection('classes').doc(kelas).set({
+        'nama': kelas,
+        'waliKelasUid': guruUid,
+        'waliKelasName': guruName,
+        'tahunAjaran': _tahunAjaran,
+      }, SetOptions(merge: true));
+    }
+  }
+
+  // =====================================================================
+  // KELAS & SISWA
+  // =====================================================================
+
+  Stream<List<SchoolClass>> classesStream() {
+    if (!_ready) return Stream.value(const []);
+    return db.collection('classes').snapshots().map((s) {
+      final list = s.docs
+          .map((d) => SchoolClass.fromDoc(d.id, d.data()))
+          .toList()
+        ..sort((a, b) => a.nama.compareTo(b.nama));
+      return list;
+    });
+  }
+
+  Future<void> upsertClass(SchoolClass c) =>
+      db.collection('classes').doc(c.nama).set(c.toMap());
+
+  Stream<List<Student>> studentsStream() {
+    if (!_ready) return Stream.value(const []);
+    return db.collection('students').snapshots().map((s) {
+      final list = s.docs
+          .map((d) => Student.fromDoc(d.id, d.data()))
+          .toList()
+        ..sort((a, b) => a.name.compareTo(b.name));
+      return list;
+    });
+  }
+
+  Future<void> upsertStudent(Student s) =>
+      db.collection('students').doc(s.nis).set(s.toMap(), SetOptions(merge: true));
+
+  Future<void> deleteStudent(String nis) =>
+      db.collection('students').doc(nis).delete();
+
+  // =====================================================================
+  // TAUTAN WALI MURID ↔ SISWA
+  // =====================================================================
+
+  Stream<List<ParentLink>> linksForParent(String parentUid) {
+    if (!_ready) return Stream.value(const []);
+    return db
+        .collection('parent_links')
+        .where('parentUid', isEqualTo: parentUid)
+        .snapshots()
+        .map((s) => s.docs.map((d) => ParentLink.fromDoc(d.id, d.data())).toList());
+  }
+
+  Stream<List<ParentLink>> linksStream({String? waliKelasUid}) {
+    if (!_ready) return Stream.value(const []);
+    final q = waliKelasUid == null
+        ? db.collection('parent_links')
+        : db
+            .collection('parent_links')
+            .where('waliKelasUid', isEqualTo: waliKelasUid);
+    return q.snapshots().map((s) {
+      final list = s.docs.map((d) => ParentLink.fromDoc(d.id, d.data())).toList()
+        ..sort((a, b) => a.studentName.compareTo(b.studentName));
+      return list;
+    });
+  }
+
+  /// Wali murid mengajukan tautan anak (PRD F13).
+  Future<void> requestLink({
+    required String nis,
+    required String studentName,
+    required String kelas,
+  }) async {
+    final u = Session.user!;
+    await db.collection('parent_links').doc(nis.trim()).set({
+      'studentId': nis.trim(),
+      'studentName': studentName.trim(),
+      'kelas': kelas,
+      'parentUid': u.uid,
+      'parentName': u.name,
+      'waliKelasUid': await _waliKelasUidFor(kelas),
+      'status': 'Menunggu',
+      'createdAt': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<void> decideLink({
+    required ParentLink link,
+    required bool approve,
+    String? reason,
+  }) async {
+    await db.collection('parent_links').doc(link.nis).update({
+      'status': approve ? 'Disetujui' : 'Ditolak',
+      if (reason != null) 'reason': reason,
+    });
+    if (approve) {
+      // Aktifkan akun wali murid yang bersangkutan.
+      await setUserActive(uid: link.parentUid, active: true);
+      // Simpan daftar wali ke dokumen siswa supaya penulisan nilai/absen
+      // berikutnya otomatis membawa parentUids (dipakai rules).
+      await db.collection('students').doc(link.nis).set({
+        'parentUids': FieldValue.arrayUnion([link.parentUid]),
+      }, SetOptions(merge: true));
+      await _backfillParent(link.nis, link.parentUid);
+      await notify(
+        title: 'Tautan anak disetujui',
+        sub: '${link.studentName} (${link.kelas}) kini tertaut ke akun Anda.',
+        emoji: '🔗',
+        type: 'tautan',
+        toUid: link.parentUid,
+      );
+    } else {
+      await notify(
+        title: 'Tautan anak ditolak',
+        sub: reason ?? 'Pengajuan tautan ${link.studentName} ditolak.',
+        emoji: '⚠️',
+        type: 'tautan',
+        toUid: link.parentUid,
+      );
+    }
+    await log(
+      type: 'tautan',
+      targetId: link.nis,
+      targetName: '${link.parentName} → ${link.studentName}',
+      decision: approve ? 'Disetujui' : 'Ditolak',
+      reason: reason,
     );
   }
 
-  /// Admin mengaktifkan / menonaktifkan akun.
-  Future<void> setUserActive({required String uid, required bool active}) {
-    return _db.collection('users').doc(uid).update({'active': active});
+  /// Persetujuan akun wali murid (PRD F12).
+  Future<void> decideAccount({
+    required AppUser user,
+    required bool approve,
+    String? reason,
+  }) async {
+    await setUserActive(uid: user.uid, active: approve);
+    await notify(
+      title: approve ? 'Akun disetujui' : 'Akun ditolak',
+      sub: approve
+          ? 'Akun Anda sudah aktif. Selamat datang di SekolahKu.'
+          : (reason ?? 'Pendaftaran akun ditolak wali kelas.'),
+      emoji: approve ? '✅' : '⚠️',
+      type: 'akun',
+      toUid: user.uid,
+    );
+    await log(
+      type: 'akun',
+      targetId: user.uid,
+      targetName: user.name,
+      decision: approve ? 'Disetujui' : 'Ditolak',
+      reason: reason,
+    );
   }
 
-  /// Admin menetapkan / mencabut peran ketua ekskul seorang siswa.
-  Future<void> setUserKetua({required String uid, String? ekskul}) {
-    return _db
-        .collection('users')
-        .doc(uid)
-        .update({'ketuaOf': ekskul ?? FieldValue.delete()});
+  // =====================================================================
+  // NILAI · ABSEN · CATATAN GURU
+  // =====================================================================
+
+  /// Query akademik yang aman terhadap rules:
+  /// - siswa  → `studentUid == uid`
+  /// - wali   → `parentUids` array-contains uid
+  /// - guru/admin → filter `nis` (boleh baca semua)
+  Query<Map<String, dynamic>> _academicQuery(String collection, String nis) {
+    final col = db.collection(collection);
+    if (Session.isWali) {
+      return col.where('parentUids', arrayContains: uid);
+    }
+    if (Session.isSiswa) {
+      return col.where('studentUid', isEqualTo: uid);
+    }
+    return col.where('nis', isEqualTo: nis);
   }
 
-  // ===================== MADING =====================
+  Stream<List<Grade>> gradesFor(String nis) {
+    if (!_ready) return Stream.value(const []);
+    return _academicQuery('grades', nis).snapshots().map((s) {
+      final list = s.docs
+          .map((d) => Grade.fromDoc(d.id, d.data()))
+          .where((g) => Session.isWali ? g.nis == nis : true)
+          .toList()
+        ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+      return list;
+    });
+  }
 
-  /// Stream seluruh mading dari Firestore. Filter status/role dilakukan di UI.
+  Stream<List<Grade>> allGrades() {
+    if (!_ready) return Stream.value(const []);
+    return db.collection('grades').snapshots().map((s) {
+      final list = s.docs.map((d) => Grade.fromDoc(d.id, d.data())).toList()
+        ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+      return list;
+    });
+  }
+
+  Future<void> addGrade(Grade g) async {
+    final ref = db.collection('grades').doc();
+    await ref.set({
+      ...g.toMap(),
+      'studentUid': await _studentUid(g.nis),
+      'parentUids': await _parentUids(g.nis),
+    });
+    await notify(
+      title: 'Nilai baru: ${g.mapel}',
+      sub: '${g.jenis} · ${g.nilai.toStringAsFixed(0)} untuk ${g.nis}',
+      emoji: '📊',
+      type: 'nilai',
+      toUid: await _studentUid(g.nis),
+      toKelas: g.kelas,
+    );
+  }
+
+  Future<void> deleteGrade(String id) => db.collection('grades').doc(id).delete();
+
+  Stream<List<Attendance>> attendanceFor(String nis) {
+    if (!_ready) return Stream.value(const []);
+    return _academicQuery('attendance', nis).snapshots().map((s) {
+      final list = s.docs
+          .map((d) => Attendance.fromDoc(d.id, d.data()))
+          .where((a) => Session.isWali ? a.nis == nis : true)
+          .toList()
+        ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+      return list;
+    });
+  }
+
+  Stream<List<Attendance>> allAttendance() {
+    if (!_ready) return Stream.value(const []);
+    return db.collection('attendance').snapshots().map((s) {
+      final list = s.docs.map((d) => Attendance.fromDoc(d.id, d.data())).toList()
+        ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+      return list;
+    });
+  }
+
+  /// Simpan absen satu pertemuan untuk banyak siswa sekaligus.
+  Future<void> saveAttendance({
+    required String kelas,
+    required String mapel,
+    required DateTime tanggal,
+    required int pertemuan,
+    required Map<String, String> statusByNis, // nis → status
+    required Map<String, String> nameByNis,
+  }) async {
+    final guru = Session.user!;
+    final batch = db.batch();
+    for (final entry in statusByNis.entries) {
+      final nis = entry.key;
+      final ref =
+          db.collection('attendance').doc('$nis-${_dayKey(tanggal)}-$pertemuan');
+      batch.set(ref, {
+        'nis': nis,
+        'kelas': kelas,
+        'mapel': mapel,
+        'tanggal': tanggal.toIso8601String(),
+        'status': entry.value,
+        'pertemuan': pertemuan,
+        'guruUid': guru.uid,
+        'guruName': guru.name,
+        'studentUid': await _studentUid(nis),
+        'parentUids': await _parentUids(nis),
+      });
+    }
+    await batch.commit();
+    await notify(
+      title: 'Absensi diperbarui',
+      sub: '$mapel · $kelas · pertemuan $pertemuan',
+      emoji: '🗓️',
+      type: 'absen',
+      toKelas: kelas,
+    );
+  }
+
+  Future<void> deleteAttendance(String id) =>
+      db.collection('attendance').doc(id).delete();
+
+  Stream<List<TeacherNote>> notesFor(String nis, {bool onlyVisible = false}) {
+    if (!_ready) return Stream.value(const []);
+    Query<Map<String, dynamic>> q = _academicQuery('teacher_notes', nis);
+    // Filter visibilitas ikut di query (bukan hanya di UI) supaya rules bisa
+    // memverifikasi bahwa siswa/wali hanya menerima catatan 'terlihat'.
+    if (onlyVisible && (Session.isSiswa || Session.isWali)) {
+      q = q.where('visibility', isEqualTo: 'terlihat');
+    }
+    return q.snapshots().map((s) {
+      final list = s.docs
+          .map((d) => TeacherNote.fromDoc(d.id, d.data()))
+          .where((n) => Session.isWali ? n.nis == nis : true)
+          .where((n) => onlyVisible ? n.terlihat : true)
+          .toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
+    });
+  }
+
+  Stream<List<TeacherNote>> allNotes() {
+    if (!_ready) return Stream.value(const []);
+    return db.collection('teacher_notes').snapshots().map((s) {
+      final list = s.docs.map((d) => TeacherNote.fromDoc(d.id, d.data())).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
+    });
+  }
+
+  Future<void> addNote(TeacherNote n) async {
+    await db.collection('teacher_notes').doc().set({
+      ...n.toMap(),
+      'studentUid': await _studentUid(n.nis),
+      'parentUids': await _parentUids(n.nis),
+    });
+    if (n.terlihat) {
+      await notify(
+        title: 'Catatan guru baru',
+        sub: '${n.guruName}: ${n.text}',
+        emoji: '📝',
+        type: 'catatan',
+        toUid: await _studentUid(n.nis),
+        toKelas: n.kelas,
+      );
+    }
+  }
+
+  Future<void> deleteNote(String id) =>
+      db.collection('teacher_notes').doc(id).delete();
+
+  // =====================================================================
+  // MADING & AGENDA
+  // =====================================================================
+
   Stream<List<Mading>> madingsStream() {
-    if (!_fbReady) return const Stream.empty();
-    return _db.collection('madings').snapshots().map((snap) {
-      final list = snap.docs.map(_madingFromDoc).toList()
-        ..sort((a, b) => a.title.compareTo(b.title));
+    if (!_ready) return Stream.value(const []);
+    return db.collection('madings').snapshots().map((s) {
+      final list = s.docs.map((d) => Mading.fromDoc(d.id, d.data())).toList()
+        ..sort((a, b) {
+          if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
+          return b.createdAt.compareTo(a.createdAt);
+        });
       return list;
     });
   }
 
-  Mading _madingFromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final d = doc.data() ?? const <String, dynamic>{};
-    return Mading(
-      id: doc.id,
-      emoji: d['emoji'] as String? ?? '📌',
-      cat: d['cat'] as String? ?? 'Info',
-      title: d['title'] as String? ?? '',
-      target: d['target'] as String? ?? 'Semua',
-      body: d['body'] as String? ?? '',
-      by: d['by'] as String? ?? 'Admin Sekolah',
-      owner: d['owner'] as String? ?? '',
-      kind: d['kind'] as String? ?? 'Pengumuman',
-      status: d['status'] as String? ?? 'Disetujui',
-      time: d['time'] as String? ?? 'Baru saja',
-      bg: Color(d['bgColor'] as int? ?? kSoft.toARGB32()),
-      pinned: d['pinned'] == true,
-      push: d['push'] == true,
-      reqPin: d['reqPin'] == true,
-      reqPush: d['reqPush'] == true,
-      imageUrl: d['imageUrl'] as String?,
+  Future<void> createMading(Mading m) async {
+    final ref = db.collection('madings').doc();
+    await ref.set(m.toMap());
+    if (m.terbit) {
+      await notify(
+        title: 'Pengumuman baru',
+        sub: m.title,
+        emoji: '📣',
+        type: 'mading',
+        toKelas: m.targetType == 'Kelas' ? m.targetValue : null,
+        toRole: m.targetType == 'Role' ? m.targetValue : null,
+      );
+    }
+  }
+
+  Future<void> decideMading({
+    required Mading m,
+    required bool approve,
+    String? reason,
+  }) async {
+    await db.collection('madings').doc(m.id).update({
+      'status': approve ? 'Terbit' : 'Ditolak',
+      if (reason != null) 'rejectReason': reason,
+      if (approve) 'publishedAt': DateTime.now().toIso8601String(),
+    });
+    await notify(
+      title: approve ? 'Posting Anda terbit' : 'Posting Anda ditolak',
+      sub: approve ? m.title : '${m.title} — ${reason ?? 'tidak sesuai ketentuan'}',
+      emoji: approve ? '📣' : '⚠️',
+      type: 'mading',
+      toUid: m.ownerUid,
+    );
+    await log(
+      type: 'mading',
+      targetId: m.id,
+      targetName: m.title,
+      decision: approve ? 'Disetujui' : 'Ditolak',
+      reason: reason,
     );
   }
 
-  Map<String, dynamic> _madingToMap(Mading m) => {
-        'emoji': m.emoji,
-        'cat': m.cat,
-        'title': m.title,
-        'target': m.target,
-        'body': m.body,
-        'by': m.by,
-        'owner': m.owner,
-        'kind': m.kind,
-        'status': m.status,
-        'time': m.time,
-        'bgColor': m.bg.toARGB32(),
-        'pinned': m.pinned,
-        'push': m.push,
-        'reqPin': m.reqPin,
-        'reqPush': m.reqPush,
-        if (m.imageUrl != null) 'imageUrl': m.imageUrl,
-      };
+  Future<void> setMadingPinned(String id, bool pinned) =>
+      db.collection('madings').doc(id).update({'pinned': pinned});
 
-  Future<void> addMading(Mading m) {
-    return _db.collection('madings').add(
-        {..._madingToMap(m), 'createdAt': FieldValue.serverTimestamp()});
-  }
-
-  Future<void> updateMading(Mading m) {
-    return _db.collection('madings').doc(m.id!).set(
-        {..._madingToMap(m), 'createdAt': FieldValue.serverTimestamp()});
-  }
-
-  Future<void> deleteMading(Mading m) {
-    return _db.collection('madings').doc(m.id!).delete();
-  }
-
-  // ===================== AGENDA =====================
+  Future<void> deleteMading(String id) =>
+      db.collection('madings').doc(id).delete();
 
   Stream<List<AgendaEvent>> agendasStream() {
-    if (!_fbReady) return const Stream.empty();
-    return _db.collection('agendas').snapshots().map((snap) {
-      final list = snap.docs.map(_agendaFromDoc).toList()
+    if (!_ready) return Stream.value(const []);
+    return db.collection('agendas').snapshots().map((s) {
+      final list = s.docs.map((d) => AgendaEvent.fromDoc(d.id, d.data())).toList()
         ..sort((a, b) => a.date.compareTo(b.date));
       return list;
     });
   }
 
-  AgendaEvent _agendaFromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final d = doc.data() ?? const <String, dynamic>{};
-    final ts = d['date'] as Timestamp?;
-    return AgendaEvent(
-      ts?.toDate() ?? DateTime.now(),
-      d['title'] as String? ?? '',
-      d['desc'] as String? ?? '',
-      d['emoji'] as String? ?? '📅',
-      id: doc.id,
-    );
-  }
+  Future<void> addAgenda(AgendaEvent a) =>
+      db.collection('agendas').doc().set(a.toMap());
 
-  Future<void> addAgenda(AgendaEvent e) {
-    return _db.collection('agendas').add({
-      'date': Timestamp.fromDate(e.date),
-      'title': e.title,
-      'desc': e.desc,
-      'emoji': e.emoji,
-    });
-  }
+  Future<void> deleteAgenda(String id) =>
+      db.collection('agendas').doc(id).delete();
 
-  Future<void> updateAgenda(AgendaEvent e) {
-    return _db.collection('agendas').doc(e.id!).update({
-      'date': Timestamp.fromDate(e.date),
-      'title': e.title,
-      'desc': e.desc,
-      'emoji': e.emoji,
-    });
-  }
+  // =====================================================================
+  // PENGADUAN FASILITAS
+  // =====================================================================
 
-  Future<void> deleteAgenda(AgendaEvent e) {
-    return _db.collection('agendas').doc(e.id!).delete();
-  }
-
-  // ===================== NOTIFIKASI =====================
-
-  /// Stream seluruh notifikasi; dipilah per-user di lapisan NotifService/UI.
-  Stream<List<AppNotif>> notifsStream() {
-    if (!_fbReady) return const Stream.empty();
-    return _db.collection('notifications').snapshots().map((snap) {
-      final items = snap.docs.map((d) {
-        final data = d.data();
-        final ts = data['createdAt'] as Timestamp?;
-        return (
-          notif: _notifFromDoc(d),
-          ts: ts?.toDate() ?? DateTime.fromMillisecondsSinceEpoch(0),
-        );
-      }).toList();
-      items.sort((a, b) => b.ts.compareTo(a.ts));
-      return items.map((e) => e.notif).toList();
-    });
-  }
-
-  AppNotif _notifFromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final d = doc.data() ?? const <String, dynamic>{};
-    final roles = (d['toRoles'] as List?)
-        ?.map((e) => Role.values
-            .firstWhere((r) => r.name == (e as String), orElse: () => Role.siswa))
-        .toSet();
-    return AppNotif(
-      d['emoji'] as String? ?? '🔔',
-      d['title'] as String? ?? '',
-      d['sub'] as String? ?? '',
-      Color(d['bgColor'] as int? ?? kSoft.toARGB32()),
-      id: doc.id,
-      toName: d['toName'] as String?,
-      toRoles: roles,
-      time: d['time'] as String? ?? 'Baru saja',
-      readBy: (d['readBy'] as List?)?.map((e) => e as String).toSet() ?? <String>{},
-    );
-  }
-
-  Future<void> addNotification({
-    required String emoji,
-    required String title,
-    required String sub,
-    Color bg = kSoft,
-    String? toName,
-    List<String>? toRoles,
-    String time = 'Baru saja',
-  }) {
-    return _db.collection('notifications').add({
-      'emoji': emoji,
-      'title': title,
-      'sub': sub,
-      'bgColor': bg.toARGB32(),
-      if (toName != null) 'toName': toName,
-      if (toRoles != null) 'toRoles': toRoles,
-      'time': time,
-      'readBy': <String>[],
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-  }
-
-  /// Tandai satu notifikasi sudah dibaca oleh pengguna sekarang.
-  Future<void> markNotificationRead(String id) {
-    return _db
-        .collection('notifications')
-        .doc(id)
-        .update({'readBy': FieldValue.arrayUnion([Session.name])});
-  }
-
-  // ===================== KOPERASI: PRODUK & PESANAN =====================
-
-  Stream<List<Product>> productsStream() {
-    if (!_fbReady) return const Stream.empty();
-    return _db.collection('products').snapshots().map((snap) {
-      final list = snap.docs.map(_productFromDoc).toList()
-        ..sort((a, b) => a.name.compareTo(b.name));
+  Stream<List<Complaint>> complaintsStream({String? mineUid}) {
+    if (!_ready) return Stream.value(const []);
+    final q = mineUid == null
+        ? db.collection('complaints')
+        : db.collection('complaints').where('ownerUid', isEqualTo: mineUid);
+    return q.snapshots().map((s) {
+      final list = s.docs.map((d) => Complaint.fromDoc(d.id, d.data())).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
     });
   }
 
-  Product _productFromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final d = doc.data() ?? const <String, dynamic>{};
-    return Product(
-      d['name'] as String? ?? '',
-      d['emoji'] as String? ?? '📦',
-      (d['price'] as num?)?.toInt() ?? 0,
-      (d['stock'] as num?)?.toInt() ?? 0,
-      Color(d['bgColor'] as int? ?? kSoft.toARGB32()),
-      d['cat'] as String? ?? 'Lainnya',
-      id: doc.id,
+  Future<void> createComplaint(Complaint c) async {
+    await db.collection('complaints').doc().set(c.toMap());
+  }
+
+  Future<void> updateComplaint({
+    required Complaint c,
+    required String status,
+    String? note,
+    String? rejectReason,
+  }) async {
+    await db.collection('complaints').doc(c.id).update({
+      'status': status,
+      if (note != null) 'note': note,
+      if (rejectReason != null) 'rejectReason': rejectReason,
+      'updatedAt': DateTime.now().toIso8601String(),
+    });
+    await notify(
+      title: 'Status pengaduan: $status',
+      sub: '${c.loc} — ${note ?? c.desc}',
+      emoji: '🛠️',
+      type: 'pengaduan',
+      toUid: c.ownerUid,
     );
   }
 
-  Future<void> updateProductStock(Product p, int stock) {
-    return _db.collection('products').doc(p.id!).update({'stock': stock});
-  }
+  // =====================================================================
+  // LAPOR & ASPIRASI
+  // =====================================================================
 
-  Stream<List<Order>> ordersStream() {
-    if (!_fbReady) return const Stream.empty();
-    return _db.collection('orders').snapshots().map((snap) {
-      final list = snap.docs.map(_orderFromDoc).toList();
-      list.sort((a, b) => b.id.compareTo(a.id));
+  Stream<List<Aspiration>> aspirationsStream(
+      {String? mineUid, String? waliKelasUid}) {
+    if (!_ready) return Stream.value(const []);
+    Query<Map<String, dynamic>> q = db.collection('aspirations');
+    if (mineUid != null) {
+      q = q.where('ownerUid', isEqualTo: mineUid);
+    } else if (waliKelasUid != null) {
+      q = q.where('waliKelasUid', isEqualTo: waliKelasUid);
+    }
+    return q.snapshots().map((s) {
+      final list = s.docs.map((d) => Aspiration.fromDoc(d.id, d.data())).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
     });
   }
 
-  Order _orderFromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final d = doc.data() ?? const <String, dynamic>{};
-    return Order(
-      d['id'] as String? ?? doc.id,
-      d['customer'] as String? ?? '',
-      d['items'] as String? ?? '',
-      d['slot'] as String? ?? '',
-      (d['total'] as num?)?.toInt() ?? 0,
-      d['status'] as String? ?? 'Baru',
-      d['owner'] as String? ?? '',
-      fsId: doc.id,
+  Future<void> createAspiration(Aspiration a) async {
+    await db.collection('aspirations').doc().set({
+      ...a.toMap(),
+      'waliKelasUid': a.waliKelasUid.isNotEmpty
+          ? a.waliKelasUid
+          : await _waliKelasUidFor(a.kelas),
+    });
+  }
+
+  Future<void> replyAspiration({
+    required Aspiration a,
+    required String reply,
+    bool close = false,
+  }) async {
+    await db.collection('aspirations').doc(a.id).update({
+      'reply': reply,
+      'repliedBy': Session.name,
+      'status': close ? 'Selesai' : 'Ditanggapi',
+    });
+    await notify(
+      title: close ? 'Aspirasi selesai' : 'Aspirasi ditanggapi',
+      sub: reply,
+      emoji: '💬',
+      type: 'aspirasi',
+      toUid: a.ownerUid,
     );
   }
 
-  Future<void> addOrder(Order o) {
-    return _db.collection('orders').add({
-      'id': o.id,
-      'customer': o.customer,
-      'items': o.items,
-      'slot': o.slot,
-      'total': o.total,
-      'status': o.status,
-      'owner': o.owner,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-  }
-
-  Future<void> updateOrderStatus(Order o, String status) {
-    return _db.collection('orders').doc(o.fsId!).update({'status': status});
-  }
-
-  // ===================== PENGADUAN =====================
-
-  Stream<List<Complaint>> complaintsStream() {
-    if (!_fbReady) return const Stream.empty();
-    return _db.collection('complaints').snapshots().map((snap) {
-      final list = snap.docs.map(_complaintFromDoc).toList();
-      list.sort((a, b) => b.id.compareTo(a.id));
-      return list;
-    });
-  }
-
-  Complaint _complaintFromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final d = doc.data() ?? const <String, dynamic>{};
-    return Complaint(
-      d['id'] as String? ?? doc.id,
-      d['title'] as String? ?? '',
-      d['loc'] as String? ?? '',
-      d['by'] as String? ?? '',
-      d['status'] as String? ?? 'Baru',
-      d['pic'] as String? ?? 'Belum ditentukan',
-      d['reply'] as String? ?? '',
-      d['owner'] as String? ?? '',
-      fsId: doc.id,
-      imageUrl: d['imageUrl'] as String?,
-    );
-  }
-
-  Future<void> addComplaint(Complaint c) {
-    return _db.collection('complaints').add({
-      'id': c.id,
-      'title': c.title,
-      'loc': c.loc,
-      'by': c.by,
-      'status': c.status,
-      'pic': c.pic,
-      'reply': c.reply,
-      'owner': c.owner,
-      if (c.imageUrl != null) 'imageUrl': c.imageUrl,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-  }
-
-  Future<void> updateComplaint(Complaint c) {
-    return _db.collection('complaints').doc(c.fsId!).update({
-      'status': c.status,
-      'pic': c.pic,
-      'reply': c.reply,
-    });
-  }
-
-  // ===================== LOST & FOUND =====================
+  // =====================================================================
+  // LOST & FOUND
+  // =====================================================================
 
   Stream<List<LfItem>> lfItemsStream() {
-    if (!_fbReady) return const Stream.empty();
-    return _db.collection('lf_items').snapshots().map(
-        (snap) => snap.docs.map(_lfItemFromDoc).toList());
-  }
-
-  LfItem _lfItemFromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final d = doc.data() ?? const <String, dynamic>{};
-    return LfItem(
-      d['id'] as String? ?? doc.id,
-      d['emoji'] as String? ?? '🎒',
-      d['name'] as String? ?? '',
-      d['where'] as String? ?? '',
-      d['kind'] as String? ?? 'Ditemukan',
-      d['hidden'] as String? ?? '',
-      d['by'] as String? ?? '',
-      d['owner'] as String? ?? '',
-      Color(d['bgColor'] as int? ?? kSoft.toARGB32()),
-      d['status'] as String? ?? 'Menunggu validasi',
-      fsId: doc.id,
-      imageUrl: d['imageUrl'] as String?,
-    );
-  }
-
-  Future<void> addLfItem(LfItem it) {
-    return _db.collection('lf_items').add({
-      'id': it.id,
-      'emoji': it.emoji,
-      'name': it.name,
-      'where': it.where,
-      'kind': it.kind,
-      'hidden': it.hidden,
-      'by': it.by,
-      'owner': it.owner,
-      'bgColor': it.bg.toARGB32(),
-      'status': it.status,
-      if (it.imageUrl != null) 'imageUrl': it.imageUrl,
-      'createdAt': FieldValue.serverTimestamp(),
+    if (!_ready) return Stream.value(const []);
+    return db.collection('lf_items').snapshots().map((s) {
+      final list = s.docs.map((d) => LfItem.fromDoc(d.id, d.data())).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
     });
-  }
-
-  Future<void> updateLfItem(LfItem it) {
-    return _db.collection('lf_items').doc(it.fsId!).update({'status': it.status});
   }
 
   Stream<List<LfClaim>> lfClaimsStream() {
-    if (!_fbReady) return const Stream.empty();
-    return _db.collection('lf_claims').snapshots().map(
-        (snap) => snap.docs.map(_lfClaimFromDoc).toList());
-  }
-
-  LfClaim _lfClaimFromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final d = doc.data() ?? const <String, dynamic>{};
-    final item = LfItem(
-      d['itemId'] as String? ?? '',
-      d['itemEmoji'] as String? ?? '🎒',
-      d['itemName'] as String? ?? '',
-      d['itemWhere'] as String? ?? '',
-      'Ditemukan',
-      d['itemHidden'] as String? ?? '',
-      '',
-      '',
-      Color(d['itemBg'] as int? ?? kSoft.toARGB32()),
-      'Aktif',
-      fsId: d['itemFsId'] as String?,
-    );
-    return LfClaim(
-      d['id'] as String? ?? doc.id,
-      item,
-      d['owner'] as String? ?? '',
-      d['desc'] as String? ?? '',
-      d['status'] as String? ?? 'Menunggu',
-      fsId: doc.id,
-    );
-  }
-
-  Future<void> addLfClaim(LfClaim k) {
-    return _db.collection('lf_claims').add({
-      'id': k.id,
-      'itemId': k.item.id,
-      'itemFsId': k.item.fsId,
-      'itemEmoji': k.item.emoji,
-      'itemName': k.item.name,
-      'itemWhere': k.item.where,
-      'itemHidden': k.item.hidden,
-      'itemBg': k.item.bg.toARGB32(),
-      'owner': k.owner,
-      'desc': k.desc,
-      'status': k.status,
-      'createdAt': FieldValue.serverTimestamp(),
+    if (!_ready) return Stream.value(const []);
+    return db.collection('lf_claims').snapshots().map((s) {
+      final list = s.docs.map((d) => LfClaim.fromDoc(d.id, d.data())).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
     });
   }
 
-  Future<void> updateLfClaim(LfClaim k) {
-    return _db.collection('lf_claims').doc(k.fsId!).update({'status': k.status});
-  }
+  Future<void> createLfItem(LfItem item) =>
+      db.collection('lf_items').doc().set(item.toMap());
 
-  // ===================== BOOKING & ADUAN =====================
-
-  Stream<List<BookingReq>> bookingsStream() {
-    if (!_fbReady) return const Stream.empty();
-    return _db
-        .collection('bookings')
-        .snapshots()
-        .map((snap) => snap.docs.map(_bookingFromDoc).toList());
-  }
-
-  BookingReq _bookingFromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final d = doc.data() ?? const <String, dynamic>{};
-    return BookingReq(
-      d['emoji'] as String? ?? '🏟️',
-      d['facility'] as String? ?? '',
-      d['when'] as String? ?? '',
-      d['who'] as String? ?? '',
-      d['status'] as String? ?? 'Menunggu',
-      d['owner'] as String? ?? '',
-      doc.id,
-    );
-  }
-
-  Future<void> addBooking(BookingReq b) {
-    return _db.collection('bookings').add({
-      'emoji': b.emoji,
-      'facility': b.facility,
-      'when': b.when,
-      'who': b.who,
-      'status': b.status,
-      'owner': b.owner,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-  }
-
-  Future<void> updateBooking(BookingReq b) {
-    return _db.collection('bookings').doc(b.fsId!).update({'status': b.status});
-  }
-
-  Stream<List<Aduan>> aduansStream() {
-    if (!_fbReady) return const Stream.empty();
-    return _db
-        .collection('aduans')
-        .snapshots()
-        .map((snap) => snap.docs.map(_aduanFromDoc).toList());
-  }
-
-  Aduan _aduanFromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final d = doc.data() ?? const <String, dynamic>{};
-    return Aduan(
-      d['id'] as String? ?? doc.id,
-      d['kind'] as String? ?? 'Lainnya',
-      d['body'] as String? ?? '',
-      d['owner'] as String? ?? '',
-      d['anon'] == true,
-      d['status'] as String? ?? 'Baru',
-      d['reply'] as String? ?? '',
-      fsId: doc.id,
-    );
-  }
-
-  Future<void> addAduan(Aduan a) {
-    return _db.collection('aduans').add({
-      'id': a.id,
-      'kind': a.kind,
-      'body': a.body,
-      'owner': a.owner,
-      'anon': a.anon,
-      'status': a.status,
-      'reply': a.reply,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-  }
-
-  Future<void> updateAduan(Aduan a) {
-    return _db
-        .collection('aduans')
-        .doc(a.fsId!)
-        .update({'status': a.status, 'reply': a.reply});
-  }
-
-  // ===================== REPORTS (MODERASI KONTEN) =====================
-
-  /// Stream laporan konten untuk moderasi admin. Baca hanya oleh admin
-  /// (diatur di Security Rules `reports`).
-  Stream<List<Report>> reportsStream() {
-    if (!_fbReady) return const Stream.empty();
-    return _db
-        .collection('reports')
-        .snapshots()
-        .map((snap) => snap.docs.map(_reportFromDoc).toList());
-  }
-
-  Report _reportFromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final d = doc.data() ?? const <String, dynamic>{};
-    return Report(
-      d['emoji'] as String? ?? '🚩',
-      d['title'] as String? ?? '',
-      d['sub'] as String? ?? '',
-      d['quote'] as String? ?? '',
-      (d['count'] as num?)?.toInt() ?? 0,
-      d['status'] as String? ?? 'open',
-      doc.id,
-    );
-  }
-
-  /// Admin mengubah status laporan (open / hidden / ignored).
-  Future<void> updateReportStatus(Report r, String status) {
-    return _db.collection('reports').doc(r.id!).update({'status': status});
-  }
-
-  // ===================== SALDO (per-user wallet) =====================
-
-  Stream<int> mySaldoStream() {
-    if (!_fbReady) return const Stream.empty();
-    final uid = _auth.currentUser?.uid;
-    if (uid == null) return const Stream.empty();
-    return _db
-        .collection('users')
-        .doc(uid)
-        .snapshots()
-        .map((s) => (s.data()?['saldo'] as num?)?.toInt() ?? 0);
-  }
-
-  Future<void> adjustSaldo(int delta) {
-    final uid = _auth.currentUser?.uid;
-    if (uid == null) return Future.value();
-    return _db
-        .collection('users')
-        .doc(uid)
-        .update({'saldo': FieldValue.increment(delta)});
-  }
-
-  // ===================== DATA AKADEMIK =====================
-
-  /// Ambil data anak dari Ortu yang sedang login (berdasarkan UID-nya).
-  /// Query `parent_links` oleh `parentUid` — bukan nama — supaya cocok
-  /// dengan Security Rules (`resource.data.parentUid == myUid()`).
-  Future<Student?> getStudentForOrtu() async {
-    try {
-      final uid = _auth.currentUser?.uid;
-      if (uid == null) return null;
-
-      final linkSnap = await _db
-          .collection('parent_links')
-          .where('parentUid', isEqualTo: uid)
-          .limit(1)
-          .get();
-
-      if (linkSnap.docs.isEmpty) return null;
-      final studentId = linkSnap.docs.first.data()['studentId'] as String;
-
-      final studentDoc = await _db.collection('students').doc(studentId).get();
-      if (!studentDoc.exists) return null;
-
-      final sData = studentDoc.data()!;
-      final grades = await getGrades(studentId);
-
-      return Student(studentId, sData['name'] ?? '', sData['kelas'] ?? '', grades);
-    } catch (e) {
-      debugPrint('Error getStudentForOrtu: $e');
-      return null;
-    }
-  }
-
-  /// Parsing dokumen `grades` menjadi [GradeRecord], terurut tanggal terbaru.
-  List<GradeRecord> _gradesFromDocs(
-      Iterable<QueryDocumentSnapshot<Map<String, dynamic>>> docs) {
-    final list = docs.map((d) {
-      final m = d.data();
-      final ts = m['tanggal'] as Timestamp?;
-      final t = ts != null ? ts.toDate() : DateTime.now();
-      return GradeRecord(
-        m['mapel'] ?? '',
-        m['jenis'] ?? '',
-        m['semester'] ?? '',
-        (m['nilai'] as num?)?.toDouble() ?? 0.0,
-        t,
+  Future<void> createLfClaim(LfClaim claim) async {
+    await db.collection('lf_claims').doc().set(claim.toMap());
+    final item = await db.collection('lf_items').doc(claim.itemId).get();
+    if (item.exists) {
+      final owner = (item.data()!['ownerUid'] as String?) ?? '';
+      await notify(
+        title: 'Klaim barang baru',
+        sub: '${claim.by} mengklaim ${claim.itemName}',
+        emoji: '🎒',
+        type: 'lf',
+        toUid: owner,
       );
-    }).toList();
-    list.sort((a, b) => b.tanggal.compareTo(a.tanggal));
-    return list;
-  }
-
-  /// Ambil seluruh nilai seorang siswa (sekali ambil), terurut terbaru.
-  Future<List<GradeRecord>> getGrades(String studentId) async {
-    try {
-      final snap = await _db
-          .collection('grades')
-          .where('studentId', isEqualTo: studentId)
-          .get();
-      return _gradesFromDocs(snap.docs);
-    } catch (e) {
-      debugPrint('Error getGrades: $e');
-      return [];
     }
   }
 
-  /// Stream nilai seorang siswa (reaktif — mencerminkan input nilai guru).
-  Stream<List<GradeRecord>> gradesStream(String studentId) {
-    if (!_fbReady) return const Stream.empty();
-    return _db
-        .collection('grades')
-        .where('studentId', isEqualTo: studentId)
-        .snapshots()
-        .map((snap) => _gradesFromDocs(snap.docs));
+  Future<void> decideLfClaim({
+    required LfClaim claim,
+    required bool approve,
+  }) async {
+    await db.collection('lf_claims').doc(claim.id).update({
+      'status': approve ? 'Disetujui' : 'Ditolak',
+    });
+    if (approve) {
+      await db.collection('lf_items').doc(claim.itemId).update({
+        'status': 'Diklaim',
+        'claimedBy': claim.ownerUid,
+      });
+    }
+    await notify(
+      title: approve ? 'Klaim disetujui' : 'Klaim ditolak',
+      sub: claim.itemName,
+      emoji: '🎒',
+      type: 'lf',
+      toUid: claim.ownerUid,
+    );
   }
 
-  /// Semua siswa + nilainya (sekali ambil; data referensi sekolah).
-  /// Dipakai guru & admin untuk daftar/pilihan siswa.
-  Future<List<Student>> students() async {
-    try {
-      final sSnap = await _db.collection('students').get();
-      final gSnap = await _db.collection('grades').get();
-      final byStudent = <String, List<GradeRecord>>{};
-      for (final g in gSnap.docs) {
-        final m = g.data();
-        final ts = m['tanggal'] as Timestamp?;
-        final r = GradeRecord(
-          m['mapel'] ?? '',
-          m['jenis'] ?? '',
-          m['semester'] ?? '',
-          (m['nilai'] as num?)?.toDouble() ?? 0.0,
-          ts?.toDate() ?? DateTime.now(),
-        );
-        byStudent.putIfAbsent(m['studentId'] as String? ?? '', () => []).add(r);
-      }
-      final list = sSnap.docs.map((doc) {
-        final d = doc.data();
-        final grades = byStudent[doc.id] ?? const <GradeRecord>[];
-        grades.sort((a, b) => b.tanggal.compareTo(a.tanggal));
-        return Student(doc.id, d['name'] ?? '', d['kelas'] ?? '', grades);
-      }).toList()
+  Future<void> closeLfItem(String id) =>
+      db.collection('lf_items').doc(id).update({'status': 'Selesai'});
+
+  // =====================================================================
+  // FASILITAS & BOOKING
+  // =====================================================================
+
+  Stream<List<Facility>> facilitiesStream() {
+    if (!_ready) return Stream.value(const []);
+    return db.collection('facilities').snapshots().map((s) {
+      final list = s.docs.map((d) => Facility.fromDoc(d.id, d.data())).toList()
         ..sort((a, b) => a.name.compareTo(b.name));
       return list;
-    } catch (e) {
-      debugPrint('Error students: $e');
-      return [];
-    }
-  }
-
-  /// Satu siswa (berdasarkan NIS/doc id) + nilainya. Untuk siswa melihat
-  /// nilainya sendiri (lewat `Session.nis`).
-  Future<Student?> getStudent(String studentId) async {
-    try {
-      final doc = await _db.collection('students').doc(studentId).get();
-      if (!doc.exists) return null;
-      final d = doc.data()!;
-      final grades = await getGrades(studentId);
-      return Student(studentId, d['name'] ?? '', d['kelas'] ?? '', grades);
-    } catch (e) {
-      debugPrint('Error getStudent: $e');
-      return null;
-    }
-  }
-
-  /// Relasi guru (wali kelas & mapel) dari Firestore.
-  Future<List<GuruRelation>> guruRelations() async {
-    try {
-      final snap = await _db.collection('guru_relations').get();
-      return snap.docs.map((d) {
-        final m = d.data();
-        return GuruRelation(
-          m['guruName'] as String? ?? d.id,
-          waliKelas: m['waliKelas'] as String?,
-          mapel: (m['mapel'] as List?)?.map((e) => e as String).toList() ?? const [],
-        );
-      }).toList();
-    } catch (e) {
-      debugPrint('Error guruRelations: $e');
-      return [];
-    }
-  }
-
-  /// Guru menginput nilai baru untuk siswa
-  Future<void> addGrade({
-    required String studentId,
-    required String mapel,
-    required String jenis,
-    required String semester,
-    required double nilai,
-    required String guruName,
-  }) async {
-    await _db.collection('grades').add({
-      'studentId': studentId,
-      'mapel': mapel,
-      'jenis': jenis,
-      'semester': semester,
-      'nilai': nilai,
-      'guruName': guruName,
-      'tanggal': FieldValue.serverTimestamp(),
     });
   }
 
-  // ===================== STORAGE (UPLOAD FOTO) =====================
+  Future<void> upsertFacility(Facility f) =>
+      db.collection('facilities').doc(f.id).set(f.toMap(), SetOptions(merge: true));
 
-  /// Unggah gambar ke Firebase Storage (`uploads/{uid}/{folder}/...`)
-  /// lalu kembalikan URL downloadnya. `null` berarti upload gagal.
+  Stream<List<BookingReq>> bookingsStream({String? mineUid}) {
+    if (!_ready) return Stream.value(const []);
+    final q = mineUid == null
+        ? db.collection('bookings')
+        : db.collection('bookings').where('ownerUid', isEqualTo: mineUid);
+    return q.snapshots().map((s) {
+      final list = s.docs.map((d) => BookingReq.fromDoc(d.id, d.data())).toList()
+        ..sort((a, b) => b.date.compareTo(a.date));
+      return list;
+    });
+  }
+
+  /// Ajukan booking. Melempar [Exception] kalau jadwal bentrok (PRD F6).
+  Future<void> createBooking(BookingReq b) async {
+    final snap = await db
+        .collection('bookings')
+        .where('facilityId', isEqualTo: b.facilityId)
+        .get();
+    final existing = snap.docs
+        .map((d) => BookingReq.fromDoc(d.id, d.data()))
+        .where((o) => o.status == 'Menunggu' || o.status == 'Disetujui');
+    for (final o in existing) {
+      if (o.bentrokDengan(b)) {
+        throw Exception(
+            'Jadwal bentrok dengan booking ${o.start}–${o.end} (${o.status}).');
+      }
+    }
+    await db.collection('bookings').doc().set(b.toMap());
+    await notify(
+      title: 'Pengajuan booking baru',
+      sub: '${b.facilityName} · ${fmtDate(b.date)} ${b.start}–${b.end}',
+      emoji: '📆',
+      type: 'booking',
+      toRole: Role.admin.name,
+    );
+  }
+
+  Future<void> decideBooking({
+    required BookingReq b,
+    required bool approve,
+    String? reason,
+  }) async {
+    await db.collection('bookings').doc(b.id).update({
+      'status': approve ? 'Disetujui' : 'Ditolak',
+      if (reason != null) 'reason': reason,
+    });
+    if (approve) {
+      // Booking yang disetujui otomatis muncul di kalender sekolah.
+      await db.collection('agendas').doc().set(AgendaEvent(
+        id: '',
+        title: 'Booking ${b.facilityName}',
+        desc: b.purpose,
+        emoji: '📆',
+        date: b.date,
+        jenis: 'Event Sekolah',
+        ownerUid: b.ownerUid,
+        ownerName: b.by,
+        source: 'booking',
+        bookingId: b.id,
+      ).toMap());
+    }
+    await notify(
+      title: approve ? 'Booking disetujui' : 'Booking ditolak',
+      sub: '${b.facilityName} · ${fmtDate(b.date)} ${b.start}–${b.end}',
+      emoji: approve ? '✅' : '⚠️',
+      type: 'booking',
+      toUid: b.ownerUid,
+    );
+    await log(
+      type: 'booking',
+      targetId: b.id,
+      targetName: '${b.facilityName} ${fmtDate(b.date)}',
+      decision: approve ? 'Disetujui' : 'Ditolak',
+      reason: reason,
+    );
+  }
+
+  Future<void> cancelBooking(String id) =>
+      db.collection('bookings').doc(id).update({'status': 'Dibatalkan'});
+
+  // =====================================================================
+  // KOPERASI
+  // =====================================================================
+
+  Stream<List<Product>> productsStream() {
+    if (!_ready) return Stream.value(const []);
+    return db.collection('products').snapshots().map((s) {
+      final list = s.docs.map((d) => Product.fromDoc(d.id, d.data())).toList()
+        ..sort((a, b) => a.name.compareTo(b.name));
+      return list;
+    });
+  }
+
+  Future<void> upsertProduct(Product p) async {
+    if (p.id.isEmpty) {
+      await db.collection('products').doc().set(p.toMap());
+    } else {
+      await db.collection('products').doc(p.id).set(p.toMap(), SetOptions(merge: true));
+    }
+  }
+
+  Future<void> deleteProduct(String id) =>
+      db.collection('products').doc(id).delete();
+
+  Stream<List<Order>> ordersStream({String? buyerUid}) {
+    if (!_ready) return Stream.value(const []);
+    final q = buyerUid == null
+        ? db.collection('orders')
+        : db.collection('orders').where('buyerUid', isEqualTo: buyerUid);
+    return q.snapshots().map((s) {
+      final list = s.docs.map((d) => Order.fromDoc(d.id, d.data())).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
+    });
+  }
+
+  Future<void> createOrder(Order o) async {
+    await db.collection('orders').doc().set(o.toMap());
+    await notify(
+      title: 'Pesanan baru masuk',
+      sub: '${o.buyerName}: ${o.ringkas}',
+      emoji: '🧾',
+      type: 'order',
+      toRole: Role.koperasi.name,
+    );
+  }
+
+  /// Ubah status pesanan. Stok berkurang saat pesanan dikonfirmasi (PRD F8).
+  Future<void> setOrderStatus({
+    required Order o,
+    required String status,
+    String? note,
+  }) async {
+    final wasConfirmed = o.status != 'Menunggu Verifikasi';
+    final willConfirm = status == 'Dikonfirmasi' || status == 'Siap Diambil';
+    if (!wasConfirmed && willConfirm) {
+      final batch = db.batch();
+      for (final line in o.items) {
+        final ref = db.collection('products').doc(line.productId);
+        final doc = await ref.get();
+        final stock = (doc.data()?['stock'] as num?)?.toInt() ?? 0;
+        batch.update(ref, {'stock': (stock - line.qty).clamp(0, 1 << 30)});
+      }
+      await batch.commit();
+    }
+    await db.collection('orders').doc(o.id).update({
+      'status': status,
+      if (note != null) 'note': note,
+    });
+    await notify(
+      title: 'Status pesanan: $status',
+      sub: o.ringkas,
+      emoji: '🛍️',
+      type: 'order',
+      toUid: o.buyerUid,
+    );
+  }
+
+  // =====================================================================
+  // NOTIFIKASI & LOG
+  // =====================================================================
+
+  Stream<List<AppNotif>> notifsStream() {
+    if (!_ready) return Stream.value(const []);
+    return db.collection('notifications').snapshots().map((s) {
+      final list = s.docs.map((d) => AppNotif.fromDoc(d.id, d.data())).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
+    });
+  }
+
+  Future<void> notify({
+    required String title,
+    required String sub,
+    String emoji = '🔔',
+    String type = 'umum',
+    String? toUid,
+    String? toRole,
+    String? toKelas,
+  }) async {
+    if (!_ready || auth.currentUser == null) return;
+    try {
+      await db.collection('notifications').doc().set({
+        'title': title,
+        'sub': sub,
+        'emoji': emoji,
+        'type': type,
+        if (toUid != null && toUid.isNotEmpty) 'toUid': toUid,
+        if (toRole != null) 'toRole': toRole,
+        if (toKelas != null) 'toKelas': toKelas,
+        'readBy': <String>[],
+        'createdAt': DateTime.now().toIso8601String(),
+      });
+    } catch (e) {
+      debugPrint('notify gagal: $e');
+    }
+  }
+
+  Future<void> markNotifRead(AppNotif n) async {
+    if (n.readForMe) return;
+    await db.collection('notifications').doc(n.id).update({
+      'readBy': FieldValue.arrayUnion([uid]),
+    });
+  }
+
+  Stream<List<ApprovalLog>> logsStream() {
+    if (!_ready) return Stream.value(const []);
+    return db.collection('approval_logs').snapshots().map((s) {
+      final list = s.docs.map((d) => ApprovalLog.fromDoc(d.id, d.data())).toList()
+        ..sort((a, b) => b.at.compareTo(a.at));
+      return list;
+    });
+  }
+
+  Future<void> log({
+    required String type,
+    required String targetId,
+    required String targetName,
+    required String decision,
+    String? reason,
+  }) async {
+    if (!_ready || auth.currentUser == null) return;
+    try {
+      await db.collection('approval_logs').doc().set({
+        'type': type,
+        'targetId': targetId,
+        'targetName': targetName,
+        'actorUid': uid,
+        'actorName': Session.name,
+        'decision': decision,
+        if (reason != null) 'reason': reason,
+        'at': DateTime.now().toIso8601String(),
+      });
+    } catch (e) {
+      debugPrint('log gagal: $e');
+    }
+  }
+
+  // =====================================================================
+  // STORAGE
+  // =====================================================================
+
   Future<String?> uploadImage({
     required String folder,
     required String filename,
     required Uint8List bytes,
   }) async {
     try {
-      final uid = _auth.currentUser?.uid ?? 'anonymous';
-      final safeName = filename.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-      final ref = _storage.ref(
-          'uploads/$uid/$folder/${DateTime.now().millisecondsSinceEpoch}_$safeName');
-      final task = await ref.putData(bytes);
-      return await task.ref.getDownloadURL();
+      final ref = storage.ref('uploads/$uid/$folder/${DateTime.now().millisecondsSinceEpoch}_$filename');
+      await ref.putData(bytes);
+      return await ref.getDownloadURL();
     } catch (e) {
-      debugPrint('uploadImage error: $e');
+      debugPrint('upload gagal: $e');
       return null;
     }
   }
 
-  // ===================== SEEDER DATABASE PERDANA =====================
-  /// Membantu mengisi database Firestore pertama kali jika masih kosong.
-  Future<void> seedInitialDataIfEmpty() async {
+  // =====================================================================
+  // SEED DATA DEMO
+  // =====================================================================
+
+  Future<void> seedDemo() async {
+    final now = DateTime.now();
+    const kelas = ['VII A', 'VIII B', 'IX C'];
+    const siswa = [
+      ('2026001', 'Aisyah Putri', 'VII A'),
+      ('2026002', 'Bima Pratama', 'VII A'),
+      ('2026003', 'Citra Dewi', 'VII A'),
+      ('2026004', 'Dimas Saputra', 'VIII B'),
+      ('2026005', 'Eka Lestari', 'VIII B'),
+      ('2026006', 'Fajar Nugroho', 'IX C'),
+    ];
+    const fasilitas = [
+      ('lapangan', 'Lapangan Basket', '🏀', 'Area belakang'),
+      ('aula', 'Aula Serbaguna', '🏛️', 'Lantai 1'),
+      ('lab-ipa', 'Laboratorium IPA', '🔬', 'Lantai 2'),
+      ('perpustakaan', 'Perpustakaan', '📚', 'Lantai 1'),
+    ];
+    const produk = [
+      ('Nasi Goreng', 12000, 20, 'Makanan', '🍚'),
+      ('Roti Isi', 6000, 30, 'Makanan', '🥪'),
+      ('Air Mineral', 4000, 40, 'Minuman', '💧'),
+      ('Buku Tulis', 5000, 25, 'Alat tulis', '📓'),
+    ];
+
+    final batch = db.batch();
+    for (final k in kelas) {
+      batch.set(db.collection('classes').doc(k), {
+        'nama': k,
+        'waliKelasUid': '',
+        'waliKelasName': '',
+        'tahunAjaran': _tahunAjaran,
+      }, SetOptions(merge: true));
+    }
+    for (final s in siswa) {
+      batch.set(db.collection('students').doc(s.$1), {
+        'name': s.$2,
+        'kelas': s.$3,
+        'tahunAjaran': _tahunAjaran,
+      }, SetOptions(merge: true));
+    }
+    for (final f in fasilitas) {
+      batch.set(db.collection('facilities').doc(f.$1), {
+        'name': f.$2,
+        'emoji': f.$3,
+        'location': f.$4,
+        'active': true,
+      }, SetOptions(merge: true));
+    }
+    for (final p in produk) {
+      batch.set(db.collection('products').doc(), {
+        'name': p.$1,
+        'price': p.$2,
+        'stock': p.$3,
+        'cat': p.$4,
+        'emoji': p.$5,
+        'active': true,
+      });
+    }
+    batch.set(db.collection('agendas').doc(), AgendaEvent(
+      id: '',
+      title: 'Rapat wali murid',
+      desc: 'Pembagian rapor tengah semester di aula.',
+      emoji: '📢',
+      date: now.add(const Duration(days: 3)),
+      jenis: 'Event Sekolah',
+      ownerUid: uid,
+      ownerName: Session.name,
+    ).toMap());
+    batch.set(db.collection('madings').doc(), Mading(
+      id: '',
+      title: 'Selamat datang di SekolahKu',
+      body:
+          'Aplikasi resmi sekolah: mading, kalender, nilai, absen, koperasi, dan layanan sekolah dalam satu tempat.',
+      cat: 'Pengumuman',
+      emoji: '🏫',
+      targetType: 'Semua',
+      status: 'Terbit',
+      by: Session.name,
+      ownerUid: uid,
+      pinned: true,
+      createdAt: now,
+      publishedAt: now,
+    ).toMap());
+    await batch.commit();
+  }
+
+  // =====================================================================
+  // INTERNAL
+  // =====================================================================
+
+  Future<String?> _studentUid(String nis) async {
     try {
-      final check = await _db.collection('students').limit(1).get();
-      if (check.docs.isNotEmpty) return; // sudah ada data
-
-      debugPrint('Seeding initial Firestore data...');
-
-      // 1. Students
-      final students = [
-        {'id': '2024-0153', 'name': 'Alex Johnson', 'kelas': 'XI IPA 3'},
-        {'id': '2024-0120', 'name': 'Bella Anindya', 'kelas': 'XI IPA 2'},
-        {'id': '2024-0144', 'name': 'Dimas Pratama', 'kelas': 'XI IPA 2'},
-        {'id': '2024-0111', 'name': 'Siti Rahma', 'kelas': 'XI IPA 3'},
-      ];
-      for (final s in students) {
-        await _db.collection('students').doc(s['id']).set(s);
-      }
-
-      // 2. Guru relations (wali kelas & mapel yang diampu)
-      await _db.collection('guru_relations').doc('Bu Rina Wulandari').set({
-        'guruName': 'Bu Rina Wulandari',
-        'waliKelas': 'XI IPA 3',
-        'mapel': ['Matematika'],
-      });
-      await _db.collection('guru_relations').doc('Bu Maya').set({
-        'guruName': 'Bu Maya',
-        'mapel': ['Kimia'],
-      });
-
-      // 3. Grades Starter
-      final grades = [
-        {'studentId': '2024-0153', 'mapel': 'Matematika', 'jenis': 'UH 1', 'semester': 'Ganjil 2026/2027', 'nilai': 85.0, 'tanggal': Timestamp.fromDate(DateTime(2026, 8, 15))},
-        {'studentId': '2024-0153', 'mapel': 'Matematika', 'jenis': 'UTS', 'semester': 'Ganjil 2026/2027', 'nilai': 88.0, 'tanggal': Timestamp.fromDate(DateTime(2026, 9, 20))},
-        {'studentId': '2024-0153', 'mapel': 'Fisika', 'jenis': 'UH 1', 'semester': 'Ganjil 2026/2027', 'nilai': 80.0, 'tanggal': Timestamp.fromDate(DateTime(2026, 8, 18))},
-        {'studentId': '2024-0153', 'mapel': 'Kimia', 'jenis': 'UH 1', 'semester': 'Ganjil 2026/2027', 'nilai': 92.0, 'tanggal': Timestamp.fromDate(DateTime(2026, 8, 20))},
-        {'studentId': '2024-0153', 'mapel': 'Bahasa Indonesia', 'jenis': 'UH 1', 'semester': 'Ganjil 2026/2027', 'nilai': 88.0, 'tanggal': Timestamp.fromDate(DateTime(2026, 8, 12))},
-      ];
-      for (final g in grades) {
-        await _db.collection('grades').add(g);
-      }
-
-      // 4. Products Koperasi
-      final prods = [
-        {'name': 'Roti Isi Keju', 'emoji': '🥪', 'price': 6000, 'stock': 20, 'cat': 'Makanan'},
-        {'name': 'Jus Jeruk', 'emoji': '🧃', 'price': 5000, 'stock': 17, 'cat': 'Minuman'},
-        {'name': 'Nasi Kepal', 'emoji': '🍙', 'price': 7000, 'stock': 14, 'cat': 'Makanan'},
-        {'name': 'Buku Tulis', 'emoji': '📓', 'price': 4500, 'stock': 11, 'cat': 'Alat tulis'},
-        {'name': 'Pensil 2B', 'emoji': '✏️', 'price': 2500, 'stock': 8, 'cat': 'Alat tulis'},
-      ];
-      for (final p in prods) {
-        await _db.collection('products').add(p);
-      }
-
-      debugPrint('Firestore seeded successfully.');
-    } catch (e) {
-      debugPrint('Error seeding data: $e');
+      final doc = await db.collection('students').doc(nis).get();
+      return doc.data()?['uid'] as String?;
+    } catch (_) {
+      return null;
     }
   }
+
+  /// UID guru wali kelas untuk sebuah kelas (dipakai denormalisasi rules).
+  Future<String> _waliKelasUidFor(String kelas) async {
+    if (kelas.isEmpty) return '';
+    try {
+      final doc = await db.collection('classes').doc(kelas).get();
+      return (doc.data()?['waliKelasUid'] as String?) ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// Wali murid yang sudah disetujui untuk seorang siswa.
+  Future<List<String>> _parentUids(String nis) async {
+    try {
+      final doc = await db.collection('students').doc(nis).get();
+      final list = (doc.data()?['parentUids'] as List?)
+          ?.map((e) => '$e')
+          .where((e) => e.isNotEmpty)
+          .toList();
+      return list ?? const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Lengkapi `parentUids` pada data akademik lama milik siswa ini.
+  /// Best-effort: kalau rules menolak (bukan pemilik dokumen), dilewati.
+  Future<void> _backfillParent(String nis, String parentUid) async {
+    for (final col in ['grades', 'attendance', 'teacher_notes']) {
+      try {
+        final snap =
+            await db.collection(col).where('nis', isEqualTo: nis).get();
+        if (snap.docs.isEmpty) continue;
+        final batch = db.batch();
+        for (final d in snap.docs) {
+          batch.update(d.reference, {
+            'parentUids': FieldValue.arrayUnion([parentUid]),
+          });
+        }
+        await batch.commit();
+      } catch (e) {
+        debugPrint('backfill $col dilewati: $e');
+      }
+    }
+  }
+
+  static String _dayKey(DateTime d) =>
+      '${d.year}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}';
 }

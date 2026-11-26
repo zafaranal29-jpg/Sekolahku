@@ -1,12 +1,156 @@
 import 'role.dart';
 
-class AppUser {
-  final String name, info;
+/// Jabatan organisasi (PRD F15): ketua OSIS atau ketua ekskul.
+class Jabatan {
+  final String jenis; // 'osis' | 'ekskul'
+  final String nama; // 'OSIS' | 'Basket' | ...
+  final DateTime? sampai; // masa jabatan (opsional)
+
+  const Jabatan(this.jenis, this.nama, {this.sampai});
+
+  String get label => jenis == 'osis' ? 'Ketua OSIS' : 'Ketua $nama';
+
+  bool get aktif => sampai == null || sampai!.isAfter(DateTime.now());
+
+  Map<String, dynamic> toMap() => {
+        'jenis': jenis,
+        'nama': nama,
+        if (sampai != null) 'sampai': sampai!.toIso8601String(),
+      };
+
+  static Jabatan? from(dynamic v) {
+    if (v is! Map) return null;
+    final jenis = (v['jenis'] as String?) ?? 'ekskul';
+    final nama = (v['nama'] as String?) ?? '';
+    if (nama.isEmpty) return null;
+    return Jabatan(jenis, nama, sampai: parseTs(v['sampai']));
+  }
+}
+
+/// Akun pengguna. Satu dokumen `users/{uid}` di Firestore.
+class AppUser implements AppUserLike {
+  final String uid;
+  final String email;
+  final String name;
+  @override
   final Role role;
-  bool active;
-  String? ketuaOf; // diisi admin kalau siswa ini ketua ekskul
-  final String? uid; // id dokumen Firestore users/{uid}
-  String? nis; // NIS siswa (untuk akses data akademiknya sendiri)
-  AppUser(this.name, this.info, this.role, this.active,
-      {this.ketuaOf, this.uid, this.nis});
+  final bool active;
+
+  // Siswa
+  @override
+  final String? nis;
+  @override
+  final String? kelas;
+  final Jabatan? jabatan;
+
+  // Guru
+  final String? nip;
+  final List<String> mapel;
+  @override
+  final String? waliKelas; // kelas yang diwalikan tahun ajaran ini
+
+  // Wali murid
+  final String? phone;
+
+  final String? info;
+  final DateTime? createdAt;
+
+  const AppUser({
+    required this.uid,
+    required this.email,
+    required this.name,
+    required this.role,
+    this.active = false,
+    this.nis,
+    this.kelas,
+    this.jabatan,
+    this.nip,
+    this.mapel = const [],
+    this.waliKelas,
+    this.phone,
+    this.info,
+    this.createdAt,
+  });
+
+  bool get isWaliKelas => role == Role.guru && (waliKelas?.isNotEmpty ?? false);
+
+  bool get isKetua => role == Role.siswa && jabatan != null && jabatan!.aktif;
+
+  /// Baris sub-judul yang tampil di kartu pengguna.
+  String get infoLine {
+    if (role == Role.siswa) {
+      final k = kelas ?? '-';
+      return isKetua ? '$k · ${jabatan!.label}' : 'Kelas $k';
+    }
+    if (role == Role.guru) {
+      if (isWaliKelas) return 'Wali kelas $waliKelas';
+      return mapel.isEmpty ? 'Guru' : mapel.join(', ');
+    }
+    if (role == Role.wali) return 'Wali murid';
+    if (role == Role.koperasi) return 'Petugas koperasi';
+    return 'Administrator';
+  }
+
+  AppUser copyWith({
+    String? name,
+    String? info,
+    bool? active,
+    String? kelas,
+    String? waliKelas,
+    List<String>? mapel,
+    Jabatan? jabatan,
+    String? phone,
+  }) =>
+      AppUser(
+        uid: uid,
+        email: email,
+        name: name ?? this.name,
+        role: role,
+        active: active ?? this.active,
+        nis: nis,
+        kelas: kelas ?? this.kelas,
+        jabatan: jabatan ?? this.jabatan,
+        nip: nip,
+        mapel: mapel ?? this.mapel,
+        waliKelas: waliKelas ?? this.waliKelas,
+        phone: phone ?? this.phone,
+        info: info ?? this.info,
+        createdAt: createdAt,
+      );
+
+  static AppUser fromDoc(String uid, Map<String, dynamic> d) {
+    final role = roleFromName(d['role'] as String?) ?? Role.siswa;
+    return AppUser(
+      uid: uid,
+      email: (d['email'] as String?) ?? '',
+      name: (d['name'] as String?) ?? 'Pengguna',
+      role: role,
+      active: d['active'] == true,
+      nis: d['nis'] as String?,
+      kelas: d['kelas'] as String?,
+      jabatan: Jabatan.from(d['jabatan']),
+      nip: d['nip'] as String?,
+      mapel: (d['mapel'] as List?)?.map((e) => '$e').toList() ?? const [],
+      waliKelas: d['waliKelas'] as String?,
+      phone: d['phone'] as String?,
+      info: d['info'] as String?,
+      createdAt: parseTs(d['createdAt']),
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'uid': uid,
+        'email': email,
+        'name': name,
+        'role': role.name,
+        'active': active,
+        if (nis != null) 'nis': nis,
+        if (kelas != null) 'kelas': kelas,
+        if (nip != null) 'nip': nip,
+        if (mapel.isNotEmpty) 'mapel': mapel,
+        if (waliKelas != null) 'waliKelas': waliKelas,
+        if (jabatan != null) 'jabatan': jabatan!.toMap(),
+        if (phone != null) 'phone': phone,
+        if (info != null) 'info': info,
+      };
 }
