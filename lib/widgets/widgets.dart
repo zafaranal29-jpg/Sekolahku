@@ -205,8 +205,14 @@ class AppPage extends StatelessWidget {
       ])));
 }
 
+/// FAB standar aplikasi. `heroTag: null` WAJIB: shell memakai IndexedStack
+/// sehingga beberapa FAB bisa hidup bersamaan dalam satu route — dengan tag
+/// bawaan, Flutter melempar "multiple heroes share the same tag" saat transisi.
 Widget fabAdd(VoidCallback f) => FloatingActionButton(
-    backgroundColor: kPrimary, onPressed: f, child: const Icon(Icons.add, color: Colors.white));
+    heroTag: null,
+    backgroundColor: kPrimary,
+    onPressed: f,
+    child: const Icon(Icons.add, color: Colors.white));
 
 class Timeline extends StatelessWidget {
   final List<(String, String, bool)> steps;

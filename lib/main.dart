@@ -3,7 +3,6 @@ import 'package:firebase_core/firebase_core.dart' hide FirebaseService;
 import 'package:flutter/material.dart';
 
 import 'package:sekolahku/core/theme.dart';
-import 'package:sekolahku/firebase_options.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/views/auth/auth_screen.dart';
@@ -11,10 +10,10 @@ import 'package:sekolahku/views/home/role_gate.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // init() menginisialisasi Firebase SEKALIGUS menyalakan flag `_ready` di
+  // FirebaseService. Tanpa ini semua stream data mengembalikan list kosong.
   try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
+    await FirebaseService.i.init();
   } catch (e) {
     debugPrint('Firebase init error: $e');
   }
