@@ -44,6 +44,21 @@ class StorageService {
     if (n.endsWith('.webp')) return 'image/webp';
     if (n.endsWith('.gif')) return 'image/gif';
     if (n.endsWith('.pdf')) return 'application/pdf';
+    if (n.endsWith('.doc')) return 'application/msword';
+    if (n.endsWith('.docx')) {
+      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    }
+    if (n.endsWith('.xls')) return 'application/vnd.ms-excel';
+    if (n.endsWith('.xlsx')) {
+      return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    }
+    if (n.endsWith('.ppt')) return 'application/vnd.ms-powerpoint';
+    if (n.endsWith('.pptx')) {
+      return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+    }
+    if (n.endsWith('.zip')) return 'application/zip';
+    if (n.endsWith('.csv')) return 'text/csv';
+    if (n.endsWith('.txt')) return 'text/plain';
     return 'image/jpeg';
   }
 

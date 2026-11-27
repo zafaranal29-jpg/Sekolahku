@@ -26,7 +26,9 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
 
   @override
   Widget build(BuildContext c) {
-    final tabs = _isStaff ? ['Belanja', 'Pesanan', 'Kelola'] : ['Belanja', 'Pesanan'];
+    final tabs = _isStaff
+        ? ['Belanja', 'Pesanan', 'Kelola', 'Rekap']
+        : ['Belanja', 'Pesanan'];
     if (tab >= tabs.length) tab = 0;
     return AppPage(
       'Koperasi',
@@ -36,6 +38,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
         if (tab == 0) _belanja(c),
         if (tab == 1) _pesanan(c),
         if (tab == 2 && _isStaff) _kelola(c),
+        if (tab == 3 && _isStaff) _rekap(c),
       ],
       fab: (tab == 2 && _isStaff) ? fabAdd(() => _editProduk(c, null)) : null,
     );
@@ -65,7 +68,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                     Text('${cart.values.fold(0, (a, b) => a + b)} item'),
                   ]),
                   const SizedBox(height: 6),
-                  Btn('Checkout · Rp $total', () => _checkout(c, products)),
+                  Btn('Checkout · ${rp(total)}', () => _checkout(c, products)),
                 ]),
               ),
           ]);
@@ -77,11 +80,25 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
         return sum + p.price * e.value;
       });
 
+  /// Thumbnail produk: foto kalau ada, kalau tidak pakai emoji (PRD F8).
+  Widget _thumb(Product p, {double size = 46}) => p.imageUrl == null
+      ? Emoji(p.emoji, size: size)
+      : ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.network(
+            p.imageUrl!,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            errorBuilder: (c, e, s) => Emoji(p.emoji, size: size),
+          ),
+        );
+
   Widget _productCard(BuildContext c, Product p) {
     final qty = cart[p.id] ?? 0;
     return Card2(
       child: Row(children: [
-        Emoji(p.emoji, size: 46),
+        _thumb(p),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
@@ -91,7 +108,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                     style: const TextStyle(fontWeight: FontWeight.w700)),
                 Text('${p.cat} · stok ${p.stock}',
                     style: const TextStyle(color: kMuted, fontSize: 11)),
-                Text('Rp ${p.price}',
+                Text(rp(p.price),
                     style: const TextStyle(
                         fontWeight: FontWeight.w700, color: kPrimary)),
               ]),
@@ -154,9 +171,9 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                       TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               for (final l in lines)
-                kv('${l.qty}× ${l.name}', 'Rp ${l.total}'),
+                kv('${l.qty}× ${l.name}', rp(l.total)),
               const Divider(),
-              kv('Total', 'Rp $total'),
+              kv('Total', rp(total)),
               const SizedBox(height: 8),
               const Text('Metode pembayaran',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
@@ -256,7 +273,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
           ]),
           const SizedBox(height: 4),
           Row(children: [
-            Text('Rp ${o.total}',
+            Text(rp(o.total),
                 style: const TextStyle(fontWeight: FontWeight.w700)),
             const Spacer(),
             Text(fmtRelative(o.createdAt),
@@ -314,7 +331,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
             return Row(children: [
               statBox('${orders.length}', 'Total pesanan', kSoft),
               statBox('${selesai.length}', 'Selesai', kGreenBg),
-              statBox('Rp $revenue', 'Pendapatan', kYellowBg),
+              statBox(rp(revenue), 'Pendapatan', kYellowBg),
             ]);
           },
         ),
@@ -334,7 +351,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                 Card2(
                   onTap: () => _editProduk(c, p),
                   child: Row(children: [
-                    Emoji(p.emoji, size: 42),
+                    _thumb(p, size: 42),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -343,7 +360,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                             Text(p.name,
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w700)),
-                            Text('Rp ${p.price} · stok ${p.stock}',
+                            Text('${rp(p.price)} · stok ${p.stock}',
                                 style: const TextStyle(
                                     color: kMuted, fontSize: 11)),
                           ]),
@@ -359,12 +376,130 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
         ),
       ]);
 
+  // ---------------- Rekap penjualan (PRD F8) ----------------
+  String periode = '7 hari';
+
+  Widget _rekap(BuildContext c) => StreamBuilder<List<Order>>(
+        stream: FirebaseService.i.ordersStream(),
+        builder: (c, snap) {
+          if (!snap.hasData) return const LoadingBox();
+          final all = snap.data ?? const <Order>[];
+          final days = periode == '30 hari' ? 30 : 7;
+          final now = DateTime.now();
+          final start = DateTime(now.year, now.month, now.day)
+              .subtract(Duration(days: days - 1));
+          bool dihitung(Order o) =>
+              o.status != 'Ditolak' && o.status != 'Dibatalkan';
+          final valid =
+              all.where((o) => dihitung(o) && !o.createdAt.isBefore(start)).toList();
+          final omzet = valid.fold<int>(0, (s, o) => s + o.total);
+          final item = valid.fold<int>(0, (s, o) => s + o.totalQty);
+
+          // Grafik omzet 7 hari terakhir.
+          final awal7 = DateTime(now.year, now.month, now.day)
+              .subtract(const Duration(days: 6));
+          final perHari = List<int>.filled(7, 0);
+          for (final o in all.where(dihitung)) {
+            final d =
+                DateTime(o.createdAt.year, o.createdAt.month, o.createdAt.day);
+            final i = d.difference(awal7).inDays;
+            if (i >= 0 && i < 7) perHari[i] += o.total;
+          }
+          final maxHari = perHari.fold<int>(1, (a, b) => b > a ? b : a);
+          const namaHari = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
+          final qty = <String, int>{};
+          final nama = <String, String>{};
+          final rupiah = <String, int>{};
+          for (final o in valid) {
+            for (final l in o.items) {
+              qty[l.productId] = (qty[l.productId] ?? 0) + l.qty;
+              nama[l.productId] = l.name;
+              rupiah[l.productId] = (rupiah[l.productId] ?? 0) + l.total;
+            }
+          }
+          final top = qty.entries.toList()
+            ..sort((a, b) => b.value.compareTo(a.value));
+
+          final statusCount = <String, int>{};
+          for (final o in all) {
+            statusCount[o.status] = (statusCount[o.status] ?? 0) + 1;
+          }
+
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+            Chips(['7 hari', '30 hari'], ['7 hari', '30 hari'].indexOf(periode),
+                (i) => setState(() => periode = ['7 hari', '30 hari'][i])),
+            const SizedBox(height: 8),
+            Row(children: [
+              statBox(rp(omzet), 'Omzet', kYellowBg),
+              statBox('${valid.length}', 'Pesanan', kSoft),
+            ]),
+            Row(children: [
+              statBox('$item', 'Item terjual', kGreenBg),
+              statBox(rp(valid.isEmpty ? 0 : (omzet / valid.length).round()),
+                  'Rata-rata / pesanan', kSoft),
+            ]),
+            const SizedBox(height: 8),
+            MiniBars('Omzet 7 hari terakhir · total ${rp(perHari.fold(0, (a, b) => a + b))}', [
+              for (final v in perHari) v / maxHari
+            ], [
+              for (var i = 0; i < 7; i++)
+                namaHari[awal7.add(Duration(days: i)).weekday - 1]
+            ]),
+            const H('Produk terlaris'),
+            if (top.isEmpty)
+              const EmptyState('📊', 'Belum ada penjualan',
+                  sub: 'Rekap muncul setelah pesanan masuk.')
+            else
+              for (var i = 0; i < top.length; i++)
+                Card2(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(children: [
+                    SizedBox(
+                        width: 22,
+                        child: Text('${i + 1}',
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w700, color: kMuted))),
+                    Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(nama[top[i].key] ?? top[i].key,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w600)),
+                            Text(
+                                '${top[i].value} terjual · ${rp(rupiah[top[i].key] ?? 0)}',
+                                style: const TextStyle(
+                                    color: kMuted, fontSize: 11)),
+                          ]),
+                    ),
+                    Pill('${top[i].value}×'),
+                  ]),
+                ),
+            const H('Status pesanan'),
+            Card2(
+              child: Wrap(spacing: 6, runSpacing: 6, children: [
+                if (statusCount.isEmpty)
+                  const Text('Belum ada pesanan',
+                      style: TextStyle(color: kMuted, fontSize: 12))
+                else
+                  for (final e in statusCount.entries)
+                    Pill('${e.key}: ${e.value}'),
+              ]),
+            ),
+          ]);
+        },
+      );
+
   Future<void> _editProduk(BuildContext c, Product? p) async {
     final name = TextEditingController(text: p?.name ?? '');
     final price = TextEditingController(text: p == null ? '' : '${p.price}');
     final stock = TextEditingController(text: p == null ? '' : '${p.stock}');
     final cat = TextEditingController(text: p?.cat ?? 'Makanan');
     String emoji = p?.emoji ?? '🍱';
+    String? imageUrl = p?.imageUrl;
     const emojis = ['🍱', '🍚', '🥪', '🧃', '💧', '📓', '✏️', '🍙'];
 
     await showModalBottomSheet(
@@ -401,6 +536,16 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                     ),
                 ]),
                 const SizedBox(height: 10),
+                const Text('Foto produk (opsional)',
+                    style:
+                        TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                const SizedBox(height: 6),
+                PhotoPicker(
+                  folder: 'produk',
+                  initialUrl: imageUrl,
+                  onChanged: (u) => setSheet(() => imageUrl = u),
+                ),
+                const SizedBox(height: 10),
                 Btn('Simpan', () async {
                   final harga = int.tryParse(price.text.trim()) ?? 0;
                   final stok = int.tryParse(stock.text.trim()) ?? 0;
@@ -415,6 +560,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                     stock: stok,
                     cat: cat.text.trim(),
                     emoji: emoji,
+                    imageUrl: imageUrl,
                   ));
                   if (sheet.mounted) Navigator.pop(sheet);
                 }),

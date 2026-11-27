@@ -513,8 +513,8 @@ class _KoperasiHome extends StatelessWidget {
         _SectionTitle('Aksi cepat'),
         _QuickGrid(items: [
           ('🧾', 'Pesanan masuk', () => go(c, const KoperasiScreen())),
-          ('📦', 'Kelola produk', () => go(c, const KoperasiScreen(initialTab: 1))),
-          ('📊', 'Rekap penjualan', () => go(c, const KoperasiScreen(initialTab: 1))),
+          ('📦', 'Kelola produk', () => go(c, const KoperasiScreen(initialTab: 2))),
+          ('📊', 'Rekap penjualan', () => go(c, const KoperasiScreen(initialTab: 3))),
         ]),
       ]);
 }

@@ -309,9 +309,9 @@ class MiniBars extends StatelessWidget {
                 Expanded(
                     child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
                   Container(
-                      height: 85 * v[i],
+                      height: v[i] <= 0 ? 6 : 85 * v[i],
                       margin: const EdgeInsets.symmetric(horizontal: 5),
-                      decoration: BoxDecoration(color: kPrimary.withValues(alpha: .4 + .6 * v[i]), borderRadius: BorderRadius.circular(8))),
+                      decoration: BoxDecoration(color: v[i] <= 0 ? kSoft : kPrimary.withValues(alpha: .4 + .6 * v[i]), borderRadius: BorderRadius.circular(8))),
                   const SizedBox(height: 4),
                   Text(l[i], style: const TextStyle(fontSize: 10, color: kMuted)),
                 ]))

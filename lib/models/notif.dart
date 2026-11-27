@@ -33,7 +33,11 @@ class AppNotif {
     final u = Session.user;
     if (u == null) return false;
     if (toUid != null) return toUid == u.uid;
-    if (toKelas != null && u.kelas != toKelas) return false;
+    // Wali murid tidak punya field kelas — pakai kelas anak yang sedang aktif,
+    // supaya notifikasi per kelas (mis. dari guru) ikut sampai ke orang tua.
+    final kelasSaya =
+        u.role == Role.wali ? Session.activeChildKelas : u.kelas;
+    if (toKelas != null && kelasSaya != toKelas) return false;
     if (toRole != null && u.role.name != toRole) return false;
     return true;
   }

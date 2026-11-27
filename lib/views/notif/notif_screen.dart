@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'package:sekolahku/core/theme.dart';
+import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/notif.dart';
+import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/models/role.dart';
@@ -45,8 +47,10 @@ class NotifScreen extends StatelessWidget {
   const NotifScreen({super.key});
 
   @override
-  Widget build(BuildContext c) => AppPage('Notifikasi', [
-        StreamBuilder<List<AppNotif>>(
+  Widget build(BuildContext c) => AppPage(
+        'Notifikasi',
+        [
+          StreamBuilder<List<AppNotif>>(
           stream: FirebaseService.i.notifsStream(),
           builder: (c, snap) {
             if (!snap.hasData) return const LoadingBox();
@@ -89,5 +93,90 @@ class NotifScreen extends StatelessWidget {
             ]);
           },
         ),
-      ]);
+        ],
+        fab: (Session.isGuru || Session.isAdmin)
+            ? fabAdd(() => _kirimPelajaran(c))
+            : null,
+      );
+
+  /// Guru mengirim notifikasi pelajaran ke satu kelas (PRD F14 + §7).
+  Future<void> _kirimPelajaran(BuildContext c) async {
+    final judul = TextEditingController();
+    final isi = TextEditingController();
+    String? kelas;
+    var busy = false;
+    await showModalBottomSheet(
+      context: c,
+      isScrollControlled: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(
+              20, 20, 20, MediaQuery.viewInsetsOf(sheet).bottom + 20),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Notifikasi pelajaran',
+                    style:
+                        TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                const Text(
+                    'Terkirim ke siswa kelas terpilih dan wali muridnya.',
+                    style: TextStyle(color: kMuted, fontSize: 12)),
+                const SizedBox(height: 10),
+                StreamBuilder<List<SchoolClass>>(
+                  stream: FirebaseService.i.classesStream(),
+                  builder: (c, snap) {
+                    final items =
+                        (snap.data ?? []).map((e) => e.nama).toList();
+                    return DropdownButtonFormField<String>(
+                      initialValue: kelas,
+                      decoration: const InputDecoration(labelText: 'Kelas'),
+                      items: [
+                        for (final k in items)
+                          DropdownMenuItem(value: k, child: Text(k)),
+                      ],
+                      onChanged: (v) => setSheet(() => kelas = v),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                Field('Judul', controller: judul),
+                Field('Pesan', controller: isi, maxLines: 4),
+                Btn(busy ? 'Mengirim...' : 'Kirim notifikasi',
+                    busy ? null : () async {
+                  if (kelas == null ||
+                      judul.text.trim().isEmpty ||
+                      isi.text.trim().isEmpty) {
+                    toast(sheet, 'Lengkapi kelas, judul, dan pesan');
+                    return;
+                  }
+                  setSheet(() => busy = true);
+                  try {
+                    await FirebaseService.i.notify(
+                      title: judul.text.trim(),
+                      sub: isi.text.trim(),
+                      emoji: '📚',
+                      type: 'pelajaran',
+                      toKelas: kelas,
+                    );
+                    if (sheet.mounted) Navigator.pop(sheet);
+                    if (c.mounted) {
+                      toast(c, 'Notifikasi terkirim ke $kelas');
+                    }
+                  } catch (e) {
+                    if (sheet.mounted) {
+                      setSheet(() => busy = false);
+                      toast(sheet, 'Gagal: $e');
+                    }
+                  }
+                }),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
