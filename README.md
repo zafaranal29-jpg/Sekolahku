@@ -55,14 +55,24 @@ firebase deploy --only firestore:rules
 
 ## Akun demo
 
-| Role | Email | Password |
+Data sekolah sudah terisi: tahun ajaran **2025/2026**, 9 kelas (XA–XIIC), 50 siswa,
+12 guru (9 di antaranya wali kelas), 38 akun wali murid, 450 nilai, 300 absen,
+16 produk koperasi (dengan foto), 4 mading, 6 agenda, dan 9 fasilitas.
+
+Password semua akun: `Sekolahku2026` — kecuali admin `AdminSekolahku2026`.
+
+| Role | Email | Keterangan |
 |---|---|---|
-| Admin | `admin@sekolahku.id` | `AdminSekolahku2026` |
-| Guru + wali kelas VII A | `guru.walikelas@sekolahku.id` | `Sekolahku2026` |
-| Guru mapel IPA | `guru@sekolahku.id` | `Sekolahku2026` |
-| Siswa (NIS 2026001) | `siswa@sekolahku.id` | `Sekolahku2026` |
-| Wali murid (anak 2026001) | `wali@sekolahku.id` | `Sekolahku2026` |
-| Koperasi | `koperasi@sekolahku.id` | `Sekolahku2026` |
+| Admin | `admin@sekolahku.id` | akses penuh |
+| Guru + wali kelas XA | `guru@sekolahku.id` | Rina Kartika, guru Matematika |
+| Guru mapel (non-walas) | `lestari.handayani@sekolahku.id` | Bahasa Indonesia |
+| Siswa (NIS 2526001, XA) | `siswa@sekolahku.id` | Nadia Putri Ramadhani |
+| Siswa ketua OSIS (XIIA) | `aditya.nugraha@sekolahku.id` | punya jabatan, boleh posting mading |
+| Wali murid (anak 2526001) | `wali@sekolahku.id` | Ibu Mega Ramadhani |
+| Wali menunggu ACC | `bapak.yusuf.wicaksono@sekolahku.id` | baru aktif setelah disetujui wali kelas |
+| Koperasi | `koperasi@sekolahku.id` | Ratna Puspita |
+
+Daftar lengkap 101 akun (guru, siswa, wali): `docs/AKUN-DEMO.md`.
 
 Akun admin dibuat otomatis saat aplikasi pertama dijalankan (`bootstrapAdmin`).
 Akun role lain dibuat admin lewat **Menu → Manajemen pengguna → +**.

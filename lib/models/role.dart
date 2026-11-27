@@ -53,13 +53,11 @@ const mapelList = [
   'Matematika',
   'Bahasa Indonesia',
   'Bahasa Inggris',
-  'IPA',
-  'IPS',
-  'PPKn',
-  'Pendidikan Agama',
-  'Seni Budaya',
-  'PJOK',
-  'Informatika',
+  'PKN',
+  'Biologi',
+  'Fisika',
+  'Sejarah',
+  'Akuntansi',
 ];
 
 const jenisNilaiList = [
@@ -81,11 +79,9 @@ const kategoriMadingList = ['Pengumuman', 'Akademik', 'Kegiatan', 'Prestasi', 'U
 const organisasiList = [
   'OSIS',
   'Basket',
-  'Teater',
-  'Pramuka',
-  'PMR',
-  'Paduan Suara',
-  'Robotik',
+  'Futsal',
+  'Badminton',
+  'Tari',
 ];
 
 const bulan = [

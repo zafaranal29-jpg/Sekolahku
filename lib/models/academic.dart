@@ -13,7 +13,7 @@ class Student {
     required this.name,
     required this.kelas,
     this.uid,
-    this.tahunAjaran = '2026/2027',
+    this.tahunAjaran = '2025/2026',
   });
 
   static Student fromDoc(String nis, Map<String, dynamic> d) => Student(
@@ -21,7 +21,7 @@ class Student {
         name: (d['name'] as String?) ?? 'Siswa',
         kelas: (d['kelas'] as String?) ?? '-',
         uid: d['uid'] as String?,
-        tahunAjaran: (d['tahunAjaran'] as String?) ?? '2026/2027',
+        tahunAjaran: (d['tahunAjaran'] as String?) ?? '2025/2026',
       );
 
   Map<String, dynamic> toMap() => {
@@ -55,7 +55,7 @@ class Grade {
     required this.tanggal,
     required this.guruUid,
     required this.guruName,
-    this.tahunAjaran = '2026/2027',
+    this.tahunAjaran = '2025/2026',
   });
 
   static Grade fromDoc(String id, Map<String, dynamic> d) => Grade(
@@ -68,7 +68,7 @@ class Grade {
         tanggal: parseTs(d['tanggal']) ?? DateTime.now(),
         guruUid: (d['guruUid'] as String?) ?? '',
         guruName: (d['guruName'] as String?) ?? '',
-        tahunAjaran: (d['tahunAjaran'] as String?) ?? '2026/2027',
+        tahunAjaran: (d['tahunAjaran'] as String?) ?? '2025/2026',
       );
 
   Map<String, dynamic> toMap() => {
@@ -190,14 +190,14 @@ class SchoolClass {
     required this.nama,
     required this.waliKelasUid,
     required this.waliKelasName,
-    this.tahunAjaran = '2026/2027',
+    this.tahunAjaran = '2025/2026',
   });
 
   static SchoolClass fromDoc(String nama, Map<String, dynamic> d) => SchoolClass(
         nama: nama,
         waliKelasUid: (d['waliKelasUid'] as String?) ?? '',
         waliKelasName: (d['waliKelasName'] as String?) ?? '',
-        tahunAjaran: (d['tahunAjaran'] as String?) ?? '2026/2027',
+        tahunAjaran: (d['tahunAjaran'] as String?) ?? '2025/2026',
       );
 
   Map<String, dynamic> toMap() => {

@@ -29,7 +29,6 @@ class _AuthScreenState extends State<AuthScreen> {
   final studentName = TextEditingController();
   String? kelas;
 
-  static const _fallbackKelas = ['VII A', 'VIII B', 'IX C'];
 
   @override
   void dispose() {
@@ -134,7 +133,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: const [
-                      Pill('Tahun ajaran 2026/2027',
+                      Pill('Tahun ajaran 2025/2026',
                           bg: Colors.white24, fg: Colors.white),
                       SizedBox(height: 10),
                       Text('Belajar tetap offline,\nadministrasi jadi rapi.',
@@ -204,7 +203,6 @@ class _AuthScreenState extends State<AuthScreen> {
                         Field('NIS anak', controller: nis),
                         _KelasPicker(
                           value: kelas,
-                          fallback: _fallbackKelas,
                           onChanged: (v) => setState(() => kelas = v),
                         ),
                         const SizedBox(height: 4),
@@ -258,11 +256,9 @@ class _AuthScreenState extends State<AuthScreen> {
 
 class _KelasPicker extends StatelessWidget {
   final String? value;
-  final List<String> fallback;
   final ValueChanged<String?> onChanged;
   const _KelasPicker({
     required this.value,
-    required this.fallback,
     required this.onChanged,
   });
 
@@ -274,7 +270,9 @@ class _KelasPicker extends StatelessWidget {
               .map((e) => e.nama)
               .where((e) => e.isNotEmpty)
               .toList();
-          final items = names.isEmpty ? fallback : names;
+          // Tanpa kelas di Firestore, dropdown dibiarkan kosong + petunjuk
+          // (jangan pakai daftar kelas karangan).
+          final items = names;
           final current = items.contains(value) ? value : null;
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),

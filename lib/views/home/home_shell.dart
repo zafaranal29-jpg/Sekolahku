@@ -827,9 +827,9 @@ void _showLinkSheet(BuildContext c) {
                     .map((e) => e.nama)
                     .where((e) => e.isNotEmpty)
                     .toList();
-                final opts = items.isEmpty
-                    ? const ['VII A', 'VIII B', 'IX C']
-                    : items;
+                // Kosong berarti admin belum membuat kelas — jangan tampilkan
+                // kelas karangan.
+                final opts = items;
                 return DropdownButtonFormField<String>(
                   initialValue: kelas,
                   isExpanded: true,

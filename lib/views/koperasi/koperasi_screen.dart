@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/core/assets.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/koperasi.dart';
 import 'package:sekolahku/models/session.dart';
@@ -193,11 +194,20 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                   ),
               ]),
               if (method == 'QRIS') ...[
-                const SizedBox(height: 6),
-                const QrBox(7),
-                const Text(
-                    'Scan QRIS statis koperasi, lalu unggah bukti pembayaran.',
-                    style: TextStyle(color: kMuted, fontSize: 11)),
+                              const SizedBox(height: 6),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: Image.network(
+                                  AppAssets.qrisKoperasi,
+                                  height: 200,
+                                  width: double.infinity,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (c, e, s) => const QrBox(7),
+                                ),
+                              ),
+                              const Text(
+                                  'Scan QRIS statis koperasi, lalu unggah bukti pembayaran.',
+                                  style: TextStyle(color: kMuted, fontSize: 11)),
                 PhotoPicker(
                   folder: 'bukti-bayar',
                   onChanged: (url) => setSheet(() => proof = url),

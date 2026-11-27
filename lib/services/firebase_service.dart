@@ -44,7 +44,7 @@ class FirebaseService {
     _ready = true;
   }
 
-  static const _tahunAjaran = '2026/2027';
+  static const _tahunAjaran = '2025/2026';
 
   // =====================================================================
   // AUTH
