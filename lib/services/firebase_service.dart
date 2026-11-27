@@ -15,6 +15,7 @@ import 'package:sekolahku/models/notif.dart';
 import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/models/user.dart';
+import 'package:sekolahku/services/storage_service.dart';
 
 /// Satu-satunya pintu data aplikasi (Firebase Auth + Firestore + Storage).
 ///
@@ -1128,6 +1129,15 @@ class FirebaseService {
     required String filename,
     required Uint8List bytes,
   }) async {
+    // 1) Supabase Storage (bucket `foto`) — jalur utama, gratis.
+    final viaSupabase = await StorageService.uploadImage(
+      folder: folder,
+      filename: filename,
+      bytes: bytes,
+    );
+    if (viaSupabase != null) return viaSupabase;
+
+    // 2) Cadangan: Firebase Storage (dipakai kalau Supabase belum disetel).
     try {
       final ref = storage.ref('uploads/$uid/$folder/${DateTime.now().millisecondsSinceEpoch}_$filename');
       await ref.putData(bytes);

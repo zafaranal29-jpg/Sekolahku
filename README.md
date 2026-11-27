@@ -16,8 +16,38 @@ flutter test                # 20 unit + widget test
 flutter build web --release # build web
 ```
 
-Firebase project: `sekolahku-app-58bd0` (Auth + Firestore + Storage).
-Deploy aturan keamanan:
+Backend dibagi dua:
+
+| Bagian | Layanan | Dipakai untuk |
+|---|---|---|
+| Auth + database | **Firebase** (`sekolahku-app-58bd0`) | login, Firestore (users, nilai, absen, mading, dll.) |
+| Penyimpanan gambar | **Supabase Storage** (bucket `foto`, public read) | foto mading, foto pengaduan, foto barang, bukti bayar koperasi |
+
+Firestore hanya menyimpan **URL** gambar (`imageUrl`, `proofUrl`), jadi layar tidak
+peduli file-nya ada di mana.
+
+Konfigurasi Supabase ada di `lib/core/supabase_config.dart` (URL + anon/publishable
+key; keduanya public dan aman di client). Bisa juga lewat `--dart-define`:
+
+```bash
+flutter run --dart-define=SUPABASE_URL=https://xxx.supabase.co \
+            --dart-define=SUPABASE_ANON_KEY=sb_publishable_xxx
+```
+
+Prasyarat Supabase (sekali saja): buat bucket `foto` dengan **Public bucket = ON**,
+lalu policy upload untuk anon:
+
+```sql
+create policy "foto_upload_anon"
+on storage.objects for insert
+to anon, authenticated
+with check (bucket_id = 'foto');
+```
+
+Kalau Supabase belum dikonfigurasi, aplikasi tetap jalan; unggahan otomatis jatuh
+ke Firebase Storage (cadangan) lalu menampilkan toast kalau keduanya gagal.
+
+Deploy aturan Firestore:
 
 ```bash
 firebase deploy --only firestore:rules

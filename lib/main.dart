@@ -1,7 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart' hide FirebaseService;
 import 'package:flutter/material.dart';
+// `hide Session`: Supabase (gotrue) juga punya kelas `Session`, bentrok
+// dengan Session milik aplikasi.
+import 'package:supabase_flutter/supabase_flutter.dart' hide Session;
 
+import 'package:sekolahku/core/supabase_config.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
@@ -24,6 +28,22 @@ Future<void> main() async {
     FirebaseService.i.bootstrapAdmin().then((_) {}, onError: (Object e) {
       debugPrint('bootstrapAdmin error: $e');
     });
+  }
+
+  // Supabase hanya dipakai untuk menyimpan gambar (bucket `foto`).
+  // Kalau key belum diisi, aplikasi tetap jalan dan fitur foto jatuh ke
+  // Firebase Storage / menampilkan toast "Gagal mengunggah foto".
+  if (SupabaseConfig.configured) {
+    try {
+      await Supabase.initialize(
+        url: SupabaseConfig.url,
+        anonKey: SupabaseConfig.anonKey,
+      );
+    } catch (e) {
+      debugPrint('Supabase init error: $e');
+    }
+  } else {
+    debugPrint('Supabase belum dikonfigurasi (isi lib/core/supabase_config.dart)');
   }
 
   runApp(const SekolahKuApp());

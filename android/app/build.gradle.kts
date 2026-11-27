@@ -10,7 +10,9 @@ plugins {
 android {
     namespace = "com.example.sekolahku"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    // ndkVersion sengaja TIDAK diset: tidak ada plugin di aplikasi ini yang punya
+    // kode native, dan AGP mencoba mengunduh NDK (~2 GB) hanya karena baris ini
+    // ada. Kalau nanti ada plugin ber-NDK, set eksplisit ke versi yang terpasang.
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
