@@ -22,6 +22,9 @@ class Session {
   static String? get kelas => user?.kelas;
   static String? get nis => user?.nis;
 
+  /// Kelas yang diajar guru ini (diatur admin).
+  static List<String> get kelasAjar => user?.kelasAjar ?? const [];
+
   // ---- Hak akses turunan (PRD §7) ----
   static bool get isAdmin => role == Role.admin;
   static bool get isGuru => role == Role.guru;

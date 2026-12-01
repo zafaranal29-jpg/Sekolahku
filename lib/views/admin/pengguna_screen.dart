@@ -109,6 +109,13 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
                         : 'Wali kelas ${u.waliKelas}'),
                     onPressed: () => _waliKelas(c, u),
                   ),
+                if (u.role == Role.guru)
+                  ActionChip(
+                    label: Text(u.kelasAjar.isEmpty
+                        ? 'Kelas ajar: belum diatur'
+                        : 'Kelas ajar (${u.kelasAjar.length})'),
+                    onPressed: () => _kelasAjar(c, u),
+                  ),
               ]),
             ),
         ]),
@@ -157,6 +164,63 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
                     uid: u.uid, studentName: u.name, jabatan: null);
                 if (sheet.mounted) Navigator.pop(sheet);
               }, outlined: true),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Admin menentukan kelas yang diajar seorang guru. Hanya kelas yang
+  /// dicentang yang boleh diinput nilai/absen/catatannya.
+  Future<void> _kelasAjar(BuildContext c, AppUser u) async {
+    final classes = await FirebaseService.i.classesStream().first;
+    final dipilih = {...u.kelasAjar};
+    if (!c.mounted) return;
+    await showModalBottomSheet(
+      context: c,
+      isScrollControlled: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Kelas yang diajar ${u.name}',
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              const Text(
+                'Guru hanya bisa menginput nilai, absen, dan catatan untuk kelas yang dicentang.',
+                style: TextStyle(color: kMuted, fontSize: 12),
+              ),
+              const SizedBox(height: 10),
+              if (classes.isEmpty)
+                const Text('Belum ada kelas. Tambahkan dulu di tab Kelas & Siswa.',
+                    style: TextStyle(color: kMuted, fontSize: 12))
+              else
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final k in classes)
+                    FilterChip(
+                      label: Text(k.nama, style: const TextStyle(fontSize: 11)),
+                      selected: dipilih.contains(k.nama),
+                      onSelected: (v) => setSheet(() {
+                        if (v) {
+                          dipilih.add(k.nama);
+                        } else {
+                          dipilih.remove(k.nama);
+                        }
+                      }),
+                    ),
+                ]),
+              const SizedBox(height: 12),
+              Btn('Simpan kelas ajar', () async {
+                await FirebaseService.i.setKelasAjar(
+                    uid: u.uid, kelasAjar: dipilih.toList()..sort());
+                if (sheet.mounted) Navigator.pop(sheet);
+                if (c.mounted) toast(c, 'Kelas ajar ${u.name} diperbarui');
+              }),
             ],
           ),
         ),
@@ -324,6 +388,7 @@ class _AkunFormState extends State<AkunForm> {
   String? kelas;
   String? waliKelas;
   final Set<String> mapel = {};
+  final Set<String> kelasAjar = {};
   bool busy = false;
 
   @override
@@ -368,6 +433,34 @@ class _AkunFormState extends State<AkunForm> {
                 }),
               ),
           ]),
+          const SizedBox(height: 10),
+          const Text('Kelas yang diajar',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+          const SizedBox(height: 6),
+          StreamBuilder<List<SchoolClass>>(
+            stream: FirebaseService.i.classesStream(),
+            builder: (c, snap) {
+              final classes = snap.data ?? const <SchoolClass>[];
+              if (classes.isEmpty) {
+                return const Text('Belum ada kelas',
+                    style: TextStyle(color: kMuted, fontSize: 12));
+              }
+              return Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final k in classes)
+                  FilterChip(
+                    label: Text(k.nama, style: const TextStyle(fontSize: 11)),
+                    selected: kelasAjar.contains(k.nama),
+                    onSelected: (v) => setState(() {
+                      if (v) {
+                        kelasAjar.add(k.nama);
+                      } else {
+                        kelasAjar.remove(k.nama);
+                      }
+                    }),
+                  ),
+              ]);
+            },
+          ),
           const SizedBox(height: 8),
           _kelasDropdown(c, 'Jadikan wali kelas (opsional)', waliKelas,
               (v) => setState(() => waliKelas = v)),
@@ -416,6 +509,7 @@ class _AkunFormState extends State<AkunForm> {
         kelas: kelas,
         nip: nip.text.trim(),
         mapel: mapel.toList(),
+        kelasAjar: kelasAjar.toList(),
         waliKelas: waliKelas,
         phone: phone.text.trim().isEmpty ? null : phone.text.trim(),
       );

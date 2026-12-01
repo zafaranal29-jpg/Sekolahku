@@ -634,22 +634,6 @@ class _AkunTab extends StatelessWidget {
           if (u?.mapel.isNotEmpty ?? false) kv('Mapel', u!.mapel.join(', ')),
         ]),
       ),
-      if (Session.isAdmin) ...[
-        const H('Administrasi'),
-        actionCard(
-          emoji: '🌱',
-          title: 'Isi data contoh',
-          sub: 'Kelas, siswa, fasilitas, produk, dan pengumuman awal',
-          onTap: () async {
-            try {
-              await FirebaseService.i.seedDemo();
-              if (c.mounted) toast(c, 'Data contoh berhasil dibuat');
-            } catch (e) {
-              if (c.mounted) toast(c, 'Gagal: $e');
-            }
-          },
-        ),
-      ],
       const SizedBox(height: 8),
       Btn('Keluar', () async {
         await FirebaseService.i.logout();

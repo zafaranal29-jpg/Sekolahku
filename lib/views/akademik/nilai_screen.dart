@@ -258,7 +258,7 @@ class _NilaiFormState extends State<NilaiForm> {
   final nilai = TextEditingController();
   String? kelas;
   String? nis;
-  String mapel = mapelList.first;
+  String mapel = '';
   String jenis = jenisNilaiList.first;
   DateTime tanggal = DateTime.now();
   bool busy = false;
@@ -287,6 +287,16 @@ class _NilaiFormState extends State<NilaiForm> {
                   nis = null;
                 }),
               ),
+              if (kelasList.isEmpty)
+                Card2(
+                  color: kYellowBg,
+                  child: Text(
+                    Session.isGuru
+                        ? 'Admin belum menetapkan kelas ajar untuk akun ini, jadi belum ada kelas yang bisa diinput.'
+                        : 'Belum ada kelas dengan siswa.',
+                    style: const TextStyle(color: kAmber, fontSize: 12),
+                  ),
+                ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 initialValue: nis,
@@ -303,19 +313,7 @@ class _NilaiFormState extends State<NilaiForm> {
             ]);
           },
         ),
-        DropdownButtonFormField<String>(
-          initialValue: mapel,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Mata pelajaran'),
-          items: [
-            for (final m in {
-              ...mapelList,
-              ...(Session.user?.mapel ?? const <String>[])
-            })
-              DropdownMenuItem(value: m, child: Text(m)),
-          ],
-          onChanged: (v) => setState(() => mapel = v ?? mapel),
-        ),
+        _mapelField(),
         const SizedBox(height: 10),
         const Text('Jenis penilaian',
             style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
@@ -344,6 +342,26 @@ class _NilaiFormState extends State<NilaiForm> {
         Btn(busy ? 'Menyimpan...' : 'Simpan nilai', busy ? null : _save),
       ]);
 
+  /// Mapel yang boleh dipilih: admin semua, guru hanya mapel yang diampu.
+  List<String> _opsiMapel() {
+    if (Session.isAdmin) return mapelList;
+    return Session.user?.mapel ?? const <String>[];
+  }
+
+  Widget _mapelField() {
+    final options = _opsiMapel();
+    return DropdownButtonFormField<String>(
+      initialValue: options.contains(mapel) ? mapel : null,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Mata pelajaran'),
+      items: [
+        for (final m in options) DropdownMenuItem(value: m, child: Text(m)),
+      ],
+      onChanged: (v) => setState(() => mapel = v ?? mapel),
+      validator: (v) => v == null ? 'Pilih mapel' : null,
+    );
+  }
+
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -355,9 +373,15 @@ class _NilaiFormState extends State<NilaiForm> {
   }
 
   Future<void> _save() async {
+    final options = _opsiMapel();
+    final mapelDipilih = options.contains(mapel) ? mapel : null;
+    if (options.isEmpty) {
+      toast(context, 'Mapel akun ini belum diatur admin');
+      return;
+    }
     final v = double.tryParse(nilai.text.trim().replaceAll(',', '.'));
-    if (nis == null || kelas == null || v == null) {
-      toast(context, 'Lengkapi siswa, kelas, dan nilai');
+    if (nis == null || kelas == null || mapelDipilih == null || v == null) {
+      toast(context, 'Lengkapi siswa, mapel, kelas, dan nilai');
       return;
     }
     if (v < 0 || v > 100) {
@@ -370,7 +394,7 @@ class _NilaiFormState extends State<NilaiForm> {
         id: '',
         nis: nis!,
         kelas: kelas!,
-        mapel: mapel,
+        mapel: mapelDipilih,
         jenis: jenis,
         nilai: v,
         tanggal: tanggal,

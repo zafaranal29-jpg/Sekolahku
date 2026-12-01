@@ -130,6 +130,7 @@ class FirebaseService {
     String? kelas,
     String? nip,
     List<String> mapel = const [],
+    List<String> kelasAjar = const [],
     String? waliKelas,
     String? phone,
   }) async {
@@ -160,6 +161,7 @@ class FirebaseService {
       kelas: role == Role.siswa ? kelas : null,
       nip: role == Role.guru ? nip : null,
       mapel: role == Role.guru ? mapel : const [],
+      kelasAjar: role == Role.guru ? kelasAjar : const [],
       waliKelas: role == Role.guru ? waliKelas : null,
       phone: phone,
       info: roleLabel(role),
@@ -273,6 +275,14 @@ class FirebaseService {
   Future<void> setUserActive({required String uid, required bool active}) =>
       db.collection('users').doc(uid).update({'active': active});
 
+  /// Admin menetapkan kelas yang diajar seorang guru.
+  /// Kelas kosong = guru tidak boleh menginput nilai/absen sama sekali.
+  Future<void> setKelasAjar({
+    required String uid,
+    required List<String> kelasAjar,
+  }) =>
+      db.collection('users').doc(uid).update({'kelasAjar': kelasAjar});
+
   Future<void> updateProfile({required String uid, String? name, String? phone}) =>
       db.collection('users').doc(uid).update({
         if (name != null && name.isNotEmpty) 'name': name,
@@ -335,6 +345,17 @@ class FirebaseService {
 
   Stream<List<Student>> studentsStream() {
     if (!_ready) return Stream.value(const []);
+    final scope = _kelasScope();
+    if (scope != null) {
+      // Guru: hanya siswa di kelas yang diajar. Ikut membatasi dropdown kelas
+      // di form nilai/absen/catatan tanpa perlu logika tambahan di layar.
+      return _mergedByKelas<Student>(
+        collection: 'students',
+        kelas: scope,
+        fromDoc: Student.fromDoc,
+        compare: (a, b) => a.name.compareTo(b.name),
+      );
+    }
     return db.collection('students').snapshots().map((s) {
       final list = s.docs
           .map((d) => Student.fromDoc(d.id, d.data()))
@@ -342,6 +363,58 @@ class FirebaseService {
         ..sort((a, b) => a.name.compareTo(b.name));
       return list;
     });
+  }
+
+  /// `null` = tidak dibatasi (admin). Selain admin dibatasi ke kelas ajar.
+  List<String>? _kelasScope() {
+    if (Session.isAdmin) return null;
+    return Session.user?.kelasAjar ?? const <String>[];
+  }
+
+  /// Menggabungkan beberapa query `kelas == k` menjadi satu stream.
+  ///
+  /// Query tanpa filter kelas akan ditolak rules (`kelas in kelasAjar`),
+  /// jadi guru membaca per kelas lalu digabung di sini.
+  Stream<List<T>> _mergedByKelas<T>({
+    required String collection,
+    required List<String> kelas,
+    required T Function(String id, Map<String, dynamic> data) fromDoc,
+    required int Function(T a, T b) compare,
+  }) {
+    if (kelas.isEmpty) return Stream<List<T>>.value(const []);
+    final perKelas = <String, Map<String, T>>{};
+    final subs = <StreamSubscription<QuerySnapshot<Map<String, dynamic>>>>[];
+    late final StreamController<List<T>> ctrl;
+
+    void emit() {
+      final all = <T>[for (final m in perKelas.values) ...m.values]..sort(compare);
+      if (!ctrl.isClosed) ctrl.add(all);
+    }
+
+    void subscribe(String k) {
+      perKelas[k] = <String, T>{};
+      subs.add(db.collection(collection).where('kelas', isEqualTo: k).snapshots().listen(
+        (s) {
+          perKelas[k] = {
+            for (final d in s.docs) d.id: fromDoc(d.id, d.data()),
+          };
+          emit();
+        },
+        onError: (Object e, StackTrace st) {
+          if (!ctrl.isClosed) ctrl.addError(e, st);
+        },
+      ));
+    }
+
+    ctrl = StreamController<List<T>>(
+      onListen: () => kelas.forEach(subscribe),
+      onCancel: () async {
+        for (final s in subs) {
+          await s.cancel();
+        }
+      },
+    );
+    return ctrl.stream;
   }
 
   Future<void> upsertStudent(Student s) =>
@@ -497,6 +570,15 @@ class FirebaseService {
 
   Stream<List<Grade>> allGrades() {
     if (!_ready) return Stream.value(const []);
+    final scope = _kelasScope();
+    if (scope != null) {
+      return _mergedByKelas<Grade>(
+        collection: 'grades',
+        kelas: scope,
+        fromDoc: Grade.fromDoc,
+        compare: (a, b) => b.tanggal.compareTo(a.tanggal),
+      );
+    }
     return db.collection('grades').snapshots().map((s) {
       final list = s.docs.map((d) => Grade.fromDoc(d.id, d.data())).toList()
         ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
@@ -537,6 +619,15 @@ class FirebaseService {
 
   Stream<List<Attendance>> allAttendance() {
     if (!_ready) return Stream.value(const []);
+    final scope = _kelasScope();
+    if (scope != null) {
+      return _mergedByKelas<Attendance>(
+        collection: 'attendance',
+        kelas: scope,
+        fromDoc: Attendance.fromDoc,
+        compare: (a, b) => b.tanggal.compareTo(a.tanggal),
+      );
+    }
     return db.collection('attendance').snapshots().map((s) {
       final list = s.docs.map((d) => Attendance.fromDoc(d.id, d.data())).toList()
         ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
@@ -557,8 +648,10 @@ class FirebaseService {
     final batch = db.batch();
     for (final entry in statusByNis.entries) {
       final nis = entry.key;
-      final ref =
-          db.collection('attendance').doc('$nis-${_dayKey(tanggal)}-$pertemuan');
+      // ID menyertakan mapel: dua guru berbeda di kelas yang sama bisa
+      // mengabsen di tanggal & pertemuan yang sama tanpa saling menimpa.
+      final ref = db.collection('attendance').doc(
+          '$nis-${_dayKey(tanggal)}-$pertemuan-${_slug(mapel)}');
       batch.set(ref, {
         'nis': nis,
         'kelas': kelas,
@@ -606,6 +699,15 @@ class FirebaseService {
 
   Stream<List<TeacherNote>> allNotes() {
     if (!_ready) return Stream.value(const []);
+    final scope = _kelasScope();
+    if (scope != null) {
+      return _mergedByKelas<TeacherNote>(
+        collection: 'teacher_notes',
+        kelas: scope,
+        fromDoc: TeacherNote.fromDoc,
+        compare: (a, b) => b.createdAt.compareTo(a.createdAt),
+      );
+    }
     return db.collection('teacher_notes').snapshots().map((s) {
       final list = s.docs.map((d) => TeacherNote.fromDoc(d.id, d.data())).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -1299,4 +1401,10 @@ class FirebaseService {
 
   static String _dayKey(DateTime d) =>
       '${d.year}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}';
+
+  /// Potongan aman untuk id dokumen: 'Bahasa Indonesia' -> 'bahasa-indonesia'.
+  static String _slug(String s) => s
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+      .replaceAll(RegExp(r'^-+|-+$'), '');
 }

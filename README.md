@@ -103,9 +103,12 @@ Wali murid mendaftar sendiri dari layar masuk (tab **Daftar Wali**).
 
 - **siswa** — bisa punya status **ketua organisasi** (`jabatan`) → boleh posting
   mading (lewat persetujuan) dan mengajukan booking.
-- **guru** — bisa punya status **wali kelas** (`waliKelas`) → menyetujui akun &
-  tautan wali murid kelasnya, menanggapi aspirasi kelasnya, menambah agenda
-  akademik kelasnya, melihat rekap nilai/absen/catatan kelasnya.
+- **guru** — punya daftar **kelas ajar** (`kelasAjar[]`, dicentang admin di
+  Manajemen → Pengguna). Guru hanya bisa menginput nilai, absen, dan catatan
+  untuk kelas yang diajar, dan hanya untuk mapel yang diampu (`mapel[]`) —
+  ditegakkan di UI dan di Firestore Rules. Bisa juga berstatus **wali kelas**
+  (`waliKelas`) → menyetujui akun & tautan wali murid kelasnya, menanggapi
+  aspirasi kelasnya, menambah agenda akademik kelasnya.
 - **wali murid** — mendaftar mandiri, disetujui wali kelas, dapat tertaut ke
   lebih dari satu anak (pemilih anak di beranda).
 - **admin** — membuat akun, menetapkan jabatan & wali kelas, semua persetujuan,
@@ -116,15 +119,15 @@ Wali murid mendaftar sendiri dari layar masuk (tab **Daftar Wali**).
 
 ```
 users/{uid}            uid, email, name, role, active, nis, kelas, nip, mapel[],
-                       waliKelas, jabatan{jenis,nama,sampai}, phone
+                       kelasAjar[], waliKelas, jabatan{jenis,nama,sampai}, phone
 classes/{namaKelas}    nama, waliKelasUid, waliKelasName, tahunAjaran
 students/{nis}         name, kelas, uid, parentUids[], tahunAjaran
 parent_links/{nis}     studentId, studentName, kelas, parentUid, parentName,
                        waliKelasUid, status, reason
 grades/{id}            nis, kelas, mapel, jenis, nilai, tanggal, guruUid,
                        studentUid, parentUids[]
-attendance/{id}        nis, kelas, mapel, tanggal, status, pertemuan, guruUid,
-                       studentUid, parentUids[]
+attendance/{id}        id = nis-yyyymmdd-pertemuan-mapel; nis, kelas, mapel,
+                       tanggal, status, pertemuan, guruUid, studentUid, parentUids[]
 teacher_notes/{id}     nis, kelas, text, visibility, guruUid, studentUid, parentUids[]
 madings/{id}           title, body, cat, emoji, targetType, targetValue, status,
                        ownerUid, pinned, createdAt, publishedAt
@@ -147,6 +150,13 @@ approval_logs/{id}     type, targetId, targetName, actorUid, decision, reason, a
 **query** siswa/wali bisa diverifikasi `firestore.rules` (rules tidak bisa
 membandingkan `resource.data` dengan hasil `get()` pada operasi list).
 Hal yang sama berlaku untuk `waliKelasUid` pada `parent_links` dan `aspirations`.
+
+Guru dibatasi lewat `kelasAjar[]` di dokumen `users`. Karena rules memeriksa
+keanggotaan kelas dari `get()`, query daftar nilai/absen tidak bisa memakai
+filter "semua kelas" — klien membaca per kelas (`where kelas == k`) lalu
+menggabungkannya (`_mergedByKelas` di `firebase_service.dart`). Akibat lain: id
+dokumen `attendance` menyertakan mapel supaya dua guru di kelas yang sama tidak
+saling menimpa presensi di tanggal & pertemuan yang sama.
 
 Aturan akses lengkap ada di [`firestore.rules`](firestore.rules); aturan yang
 tidak tercantum = **DENY**.

@@ -46,7 +46,13 @@ service cloud.firestore {
         && get(linkPath(nis)).data.get('status', '') == 'Disetujui';
     }
 
-    function canReadAcademic() { return iAmAdmin() || iAmGuru(); }
+    // Kelas yang diajar (diatur admin di layar Manajemen > Pengguna).
+    function myKelasAjar() { return me().get('kelasAjar', []); }
+    function myMapel() { return me().get('mapel', []); }
+
+    // Guru hanya menyentuh kelas yang diajar; admin bebas semua kelas.
+    function teachesKelas(k) { return iAmGuru() && k in myKelasAjar(); }
+    function canReadKelas(k) { return iAmAdmin() || teachesKelas(k); }
 
     // ---------------- users ----------------
     // Admin membuat akun role apa pun. Pendaftaran mandiri hanya wali murid.
@@ -93,11 +99,13 @@ service cloud.firestore {
     // ---------------- students ----------------
     match /students/{nis} {
       allow read: if iAmActive() && (
-        canReadAcademic()
+        canReadKelas(resource.data.get('kelas', ''))
         || resource.data.get('uid', '') == request.auth.uid
         || linkApproved(nis)
       );
-      allow create, update, delete: if iAmActive() && canReadAcademic();
+      allow create, update, delete: if iAmActive() && (
+        iAmAdmin() || teachesKelas(resource.data.get('kelas', ''))
+      );
     }
 
     // ---------------- parent_links ----------------
@@ -121,11 +129,16 @@ service cloud.firestore {
     // ---------------- grades ----------------
     match /grades/{id} {
       allow read: if iAmActive() && (
-        canReadAcademic()
+        canReadKelas(resource.data.get('kelas', ''))
         || resource.data.get('studentUid', '') == request.auth.uid
         || request.auth.uid in resource.data.get('parentUids', [])
       );
-      allow create: if iAmActive() && (iAmAdmin() || iAmGuru());
+      allow create: if iAmActive() && (
+        iAmAdmin()
+        || (iAmGuru()
+            && teachesKelas(request.resource.data.get('kelas', ''))
+            && request.resource.data.get('mapel', '') in myMapel())
+      );
       allow update, delete: if iAmActive() && (
         iAmAdmin() || (iAmGuru() && resource.data.get('guruUid', '') == request.auth.uid)
       );
@@ -134,11 +147,16 @@ service cloud.firestore {
     // ---------------- attendance ----------------
     match /attendance/{id} {
       allow read: if iAmActive() && (
-        canReadAcademic()
+        canReadKelas(resource.data.get('kelas', ''))
         || resource.data.get('studentUid', '') == request.auth.uid
         || request.auth.uid in resource.data.get('parentUids', [])
       );
-      allow create: if iAmActive() && (iAmAdmin() || iAmGuru());
+      allow create: if iAmActive() && (
+        iAmAdmin()
+        || (iAmGuru()
+            && teachesKelas(request.resource.data.get('kelas', ''))
+            && request.resource.data.get('mapel', '') in myMapel())
+      );
       allow update, delete: if iAmActive() && (
         iAmAdmin() || (iAmGuru() && resource.data.get('guruUid', '') == request.auth.uid)
       );
@@ -147,13 +165,15 @@ service cloud.firestore {
     // ---------------- teacher_notes ----------------
     match /teacher_notes/{id} {
       allow read: if iAmActive() && (
-        canReadAcademic()
+        canReadKelas(resource.data.get('kelas', ''))
         || (resource.data.get('visibility', '') == 'terlihat' && (
           resource.data.get('studentUid', '') == request.auth.uid
           || request.auth.uid in resource.data.get('parentUids', [])
         ))
       );
-      allow create: if iAmActive() && (iAmAdmin() || iAmGuru());
+      allow create: if iAmActive() && (
+        iAmAdmin() || (iAmGuru() && teachesKelas(request.resource.data.get('kelas', '')))
+      );
       allow update, delete: if iAmActive() && (
         iAmAdmin() || (iAmGuru() && resource.data.get('guruUid', '') == request.auth.uid)
       );

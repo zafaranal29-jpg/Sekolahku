@@ -193,7 +193,7 @@ class AbsenForm extends StatefulWidget {
 
 class _AbsenFormState extends State<AbsenForm> {
   String? kelas;
-  String mapel = mapelList.first;
+  String mapel = '';
   DateTime tanggal = DateTime.now();
   int pertemuan = 1;
   final Map<String, String> status = {};
@@ -224,16 +224,7 @@ class _AbsenFormState extends State<AbsenForm> {
                 onChanged: (v) => setState(() => kelas = v),
               ),
               const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                initialValue: mapel,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Mata pelajaran'),
-                items: [
-                  for (final m in mapelList)
-                    DropdownMenuItem(value: m, child: Text(m)),
-                ],
-                onChanged: (v) => setState(() => mapel = v ?? mapel),
-              ),
+              _mapelField(),
               const SizedBox(height: 10),
               Row(children: [
                 Expanded(
@@ -318,6 +309,25 @@ class _AbsenFormState extends State<AbsenForm> {
         Btn(busy ? 'Menyimpan...' : 'Simpan absensi', busy ? null : _save),
       ]);
 
+  /// Mapel yang boleh dipilih: admin semua, guru hanya mapel yang diampu.
+  List<String> _opsiMapel() {
+    if (Session.isAdmin) return mapelList;
+    return Session.user?.mapel ?? const <String>[];
+  }
+
+  Widget _mapelField() {
+    final options = _opsiMapel();
+    return DropdownButtonFormField<String>(
+      initialValue: options.contains(mapel) ? mapel : null,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Mata pelajaran'),
+      items: [
+        for (final m in options) DropdownMenuItem(value: m, child: Text(m)),
+      ],
+      onChanged: (v) => setState(() => mapel = v ?? mapel),
+    );
+  }
+
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -329,15 +339,20 @@ class _AbsenFormState extends State<AbsenForm> {
   }
 
   Future<void> _save() async {
-    if (kelas == null || status.isEmpty) {
-      toast(context, 'Pilih kelas terlebih dahulu');
+    final mapelDipilih = _opsiMapel().contains(mapel) ? mapel : null;
+    if (_opsiMapel().isEmpty) {
+      toast(context, 'Mapel akun ini belum diatur admin');
+      return;
+    }
+    if (kelas == null || mapelDipilih == null || status.isEmpty) {
+      toast(context, 'Pilih kelas dan mapel terlebih dahulu');
       return;
     }
     setState(() => busy = true);
     try {
       await FirebaseService.i.saveAttendance(
         kelas: kelas!,
-        mapel: mapel,
+        mapel: mapelDipilih,
         tanggal: tanggal,
         pertemuan: pertemuan,
         statusByNis: Map.of(status),

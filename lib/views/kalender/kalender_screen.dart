@@ -26,7 +26,6 @@ class _KalenderScreenState extends State<KalenderScreen> {
   @override
   Widget build(BuildContext c) => AppPage.named(
         'Kalender',
-        back: false,
         action: const NotifBell(),
         fab: (Session.isAdmin || Session.isWaliKelas)
             ? fabAdd(() => go(c, const AgendaForm()))

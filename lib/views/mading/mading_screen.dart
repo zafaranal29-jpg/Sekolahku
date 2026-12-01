@@ -28,7 +28,6 @@ class _MadingScreenState extends State<MadingScreen> {
   @override
   Widget build(BuildContext context) => AppPage.named(
         'Mading & Pengumuman',
-        back: false,
         action: const NotifBell(),
         fab: Session.canPost
             ? fabAdd(() => go(context, const MadingForm()))

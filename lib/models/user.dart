@@ -49,6 +49,10 @@ class AppUser implements AppUserLike {
   @override
   final String? waliKelas; // kelas yang diwalikan tahun ajaran ini
 
+  /// Kelas yang diajar (diatur admin). Menentukan kelas mana yang boleh
+  /// diinput nilainya, diabsen, dan dibaca rekapnya.
+  final List<String> kelasAjar;
+
   // Wali murid
   final String? phone;
 
@@ -67,6 +71,7 @@ class AppUser implements AppUserLike {
     this.nip,
     this.mapel = const [],
     this.waliKelas,
+    this.kelasAjar = const [],
     this.phone,
     this.info,
     this.createdAt,
@@ -98,6 +103,7 @@ class AppUser implements AppUserLike {
     String? kelas,
     String? waliKelas,
     List<String>? mapel,
+    List<String>? kelasAjar,
     Jabatan? jabatan,
     String? phone,
   }) =>
@@ -113,6 +119,7 @@ class AppUser implements AppUserLike {
         nip: nip,
         mapel: mapel ?? this.mapel,
         waliKelas: waliKelas ?? this.waliKelas,
+        kelasAjar: kelasAjar ?? this.kelasAjar,
         phone: phone ?? this.phone,
         info: info ?? this.info,
         createdAt: createdAt,
@@ -132,6 +139,8 @@ class AppUser implements AppUserLike {
       nip: d['nip'] as String?,
       mapel: (d['mapel'] as List?)?.map((e) => '$e').toList() ?? const [],
       waliKelas: d['waliKelas'] as String?,
+      kelasAjar:
+          (d['kelasAjar'] as List?)?.map((e) => '$e').toList() ?? const [],
       phone: d['phone'] as String?,
       info: d['info'] as String?,
       createdAt: parseTs(d['createdAt']),
@@ -149,6 +158,7 @@ class AppUser implements AppUserLike {
         if (nip != null) 'nip': nip,
         if (mapel.isNotEmpty) 'mapel': mapel,
         if (waliKelas != null) 'waliKelas': waliKelas,
+        if (kelasAjar.isNotEmpty) 'kelasAjar': kelasAjar,
         if (jabatan != null) 'jabatan': jabatan!.toMap(),
         if (phone != null) 'phone': phone,
         if (info != null) 'info': info,
