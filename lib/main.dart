@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide Session;
 import 'package:sekolahku/core/supabase_config.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/session.dart';
+import 'package:sekolahku/services/auth_service.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/views/auth/auth_screen.dart';
 import 'package:sekolahku/views/home/role_gate.dart';
@@ -22,9 +23,16 @@ Future<void> main() async {
     debugPrint('Firebase init error: $e');
   }
 
-  if (Firebase.apps.isNotEmpty) {
+  // Login otomatis untuk build verifikasi (nilai hanya masuk lewat
+  // --dart-define; tidak pernah dipakai di build rilis).
+  const devEmail = String.fromEnvironment('DEV_EMAIL');
+  const devPass = String.fromEnvironment('DEV_PASS');
+
+  if (Firebase.apps.isNotEmpty && devEmail.isEmpty) {
     // Bootstrap dijalankan SETELAH UI tampil supaya layar tidak blank kalau
     // jaringan lambat (jangan pernah memblokir runApp dengan request jaringan).
+    // bootstrapAdmin memakai sign-in admin lalu signOut, jadi TIDAK boleh
+    // berjalan bersamaan dengan sesi pengguna.
     FirebaseService.i.bootstrapAdmin().then((_) {}, onError: (Object e) {
       debugPrint('bootstrapAdmin error: $e');
     });
@@ -46,6 +54,18 @@ Future<void> main() async {
     debugPrint('Supabase belum dikonfigurasi (isi lib/core/supabase_config.dart)');
   }
 
+  if (devEmail.isNotEmpty &&
+      devPass.isNotEmpty &&
+      Firebase.apps.isNotEmpty &&
+      FirebaseAuth.instance.currentUser == null) {
+    try {
+      await AuthService.i.login(email: devEmail, password: devPass);
+      debugPrint('DEV login: $devEmail');
+    } catch (e) {
+      debugPrint('DEV login gagal: $e');
+    }
+  }
+
   runApp(const SekolahKuApp());
 }
 
@@ -58,11 +78,13 @@ class SekolahKuApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
         builder: (c, child) => Container(
-            color: const Color(0xFFEBE8F8),
+            color: kBg,
             alignment: Alignment.center,
             child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 460), child: child)),
-        home: const Splash(),
+        // Kalau sudah login (termasuk login otomatis saat build uji),
+        // langsung ke shell supaya tidak melewati splash lagi.
+        home: Session.user != null ? const RoleGate() : const Splash(),
         routes: {
           '/auth': (_) => const AuthScreen(),
           '/home': (_) => const RoleGate(),
@@ -106,28 +128,52 @@ class _SplashState extends State<Splash> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+        backgroundColor: kPrimary,
         body: Container(
             decoration: const BoxDecoration(gradient: gradient),
             width: double.infinity,
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Container(
-                  width: 96,
-                  height: 96,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                      color: Colors.white, borderRadius: BorderRadius.circular(30)),
-                  child: const Text('🏫', style: TextStyle(fontSize: 52))),
-              const SizedBox(height: 20),
-              const Text('SekolahKu',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 34,
-                      fontWeight: FontWeight.w700)),
-              const SizedBox(height: 6),
-              const Text('Semua urusan sekolah, satu aplikasi.',
-                  style: TextStyle(color: Colors.white70)),
-              const SizedBox(height: 40),
-              const Text('Memuat...', style: TextStyle(color: Colors.white54)),
-            ])),
+            child: SafeArea(
+              child: Column(children: [
+                const Spacer(flex: 3),
+                Container(
+                    width: 92,
+                    height: 92,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(26)),
+                    child: const Icon(Icons.school_rounded,
+                        size: 46, color: kPrimary)),
+                const SizedBox(height: 22),
+                const Text('SEKOLAHKU',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        letterSpacing: 3,
+                        fontWeight: FontWeight.w800)),
+                const SizedBox(height: 10),
+                const Text('Semua urusan sekolah,\nsatu aplikasi.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 21,
+                        height: 1.35,
+                        fontWeight: FontWeight.w800)),
+                const SizedBox(height: 8),
+                const Text('TA 2025/2026 · Semester Ganjil',
+                    style: TextStyle(color: Colors.white70, fontSize: 11.5)),
+                const Spacer(flex: 4),
+                const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: Colors.white70),
+                ),
+                const SizedBox(height: 10),
+                const Text('Memuat…',
+                    style: TextStyle(color: Colors.white54, fontSize: 11)),
+                const SizedBox(height: 26),
+              ]),
+            )),
       );
 }

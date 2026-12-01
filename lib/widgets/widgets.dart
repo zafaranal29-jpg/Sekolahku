@@ -46,16 +46,95 @@ class Card2 extends StatelessWidget {
               child: Padding(padding: padding, child: child))));
 }
 
+/// Peta emoji → ikon garis Material.
+///
+/// Data lama (mading, agenda, fasilitas, produk) menyimpan emoji di Firestore.
+/// Daripada mengubah semua dokumen, emoji dipetakan ke ikon di lapisan UI —
+/// tampilan tetap memakai ikon garis seperti desain Stitch.
+IconData? iconForEmoji(String e) {
+  final raw = e.trim();
+  final base = raw.replaceAll('\uFE0F', '');
+  return _emojiIcons[raw] ?? _emojiIcons[base] ?? _emojiIcons['$base\uFE0F'];
+}
+
+const _emojiIcons = <String, IconData>{
+  '📊': Icons.insights_rounded,
+  '📈': Icons.trending_up_rounded,
+  '📉': Icons.trending_down_rounded,
+  '🗓️': Icons.event_note_rounded,
+  '📅': Icons.calendar_month_rounded,
+  '📆': Icons.calendar_today_rounded,
+  '📝': Icons.edit_note_rounded,
+  '📓': Icons.menu_book_rounded,
+  '📒': Icons.menu_book_outlined,
+  '✏️': Icons.edit_rounded,
+  '🎒': Icons.backpack_outlined,
+  '📣': Icons.campaign_rounded,
+  '📢': Icons.campaign_outlined,
+  '📌': Icons.push_pin_rounded,
+  '📎': Icons.attach_file_rounded,
+  '✅': Icons.verified_rounded,
+  '✔️': Icons.check_circle_outline_rounded,
+  '⚠️': Icons.warning_amber_rounded,
+  '💬': Icons.forum_outlined,
+  '🧾': Icons.receipt_long_rounded,
+  '📦': Icons.inventory_2_outlined,
+  '🛍️': Icons.shopping_bag_outlined,
+  '🛠️': Icons.handyman_outlined,
+  '🏫': Icons.school_rounded,
+  '🏢': Icons.apartment_rounded,
+  '🏟️': Icons.stadium_outlined,
+  '🏖️': Icons.beach_access_outlined,
+  '👥': Icons.groups_rounded,
+  '🧑‍🎓': Icons.school_outlined,
+  '👨‍👩‍👧': Icons.family_restroom_rounded,
+  '👋': Icons.waving_hand_rounded,
+  '🔗': Icons.link_rounded,
+  '🍱': Icons.rice_bowl_rounded,
+  '🍚': Icons.rice_bowl_outlined,
+  '🍙': Icons.lunch_dining_rounded,
+  '🥪': Icons.lunch_dining_outlined,
+  '🧃': Icons.local_drink_rounded,
+  '💧': Icons.water_drop_outlined,
+  '☕': Icons.coffee_rounded,
+  '📚': Icons.auto_stories_rounded,
+  '🗂️': Icons.folder_copy_outlined,
+  '🔔': Icons.notifications_none_rounded,
+  '⚙️': Icons.settings_outlined,
+  '🕒': Icons.schedule_rounded,
+  '📍': Icons.place_outlined,
+  '🧹': Icons.cleaning_services_outlined,
+  '🚻': Icons.wc_rounded,
+  '💡': Icons.lightbulb_outline_rounded,
+  '🌐': Icons.public_rounded,
+  '🏆': Icons.emoji_events_outlined,
+  '🎯': Icons.gps_fixed_rounded,
+  '📤': Icons.upload_file_outlined,
+  '📥': Icons.download_outlined,
+};
+
+/// Ikon pengganti emoji; kalau tak ada padanan, tampilkan inisial ikon netral.
 class Emoji extends StatelessWidget {
   final String e;
   final Color bg;
   final double size;
-  const Emoji(this.e, {super.key, this.bg = kSoft, this.size = 46});
+  final Color? fg;
+  const Emoji(this.e, {super.key, this.bg = kSoft, this.size = 46, this.fg});
+
   @override
-  Widget build(BuildContext c) => Container(
-      width: size, height: size, alignment: Alignment.center,
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(size * .32)),
-      child: Text(e, style: TextStyle(fontSize: size * .5)));
+  Widget build(BuildContext c) {
+    final icon = iconForEmoji(e);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+          color: bg, borderRadius: BorderRadius.circular(size * .32)),
+      child: icon != null
+          ? Icon(icon, size: size * .46, color: fg ?? kPrimary)
+          : Text(e, style: TextStyle(fontSize: size * .5)),
+    );
+  }
 }
 
 /// Tile ikon Material berlatar lembut — varian resmi design system baru.
@@ -524,3 +603,249 @@ Widget actionCard({
             const Icon(Icons.chevron_right_rounded, size: 20, color: kMuted),
       ]),
     );
+
+// =====================================================================
+// KOMPONEN DESIGN SYSTEM (palet navy — mengikuti desain Stitch)
+// =====================================================================
+
+/// Foto jaringan dengan latar placeholder & fallback ikon.
+/// Dipakai kartu produk, thumbnail mading, foto pengaduan, dan foto barang.
+class FotoBox extends StatelessWidget {
+  final String? url;
+  final double? width, height;
+  final double radius;
+  final BoxFit fit;
+  final IconData fallback;
+  const FotoBox(this.url,
+      {super.key,
+      this.width,
+      this.height,
+      this.radius = kRCard,
+      this.fit = BoxFit.cover,
+      this.fallback = Icons.image_outlined});
+
+  @override
+  Widget build(BuildContext c) {
+    Widget ph() => Container(
+          width: width,
+          height: height,
+          alignment: Alignment.center,
+          color: kField,
+          child: Icon(fallback, color: kMuted, size: 20),
+        );
+    final u = (url ?? '').trim();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: u.isEmpty
+          ? ph()
+          : Image.network(
+              u,
+              width: width,
+              height: height,
+              fit: fit,
+              errorBuilder: (_, __, ___) => ph(),
+              loadingBuilder: (c2, child, p) => p == null ? child : ph(),
+            ),
+    );
+  }
+}
+
+/// Cincin progres (persentase kehadiran dsb.) untuk kartu hero navy.
+class ProgressRing extends StatelessWidget {
+  final double value; // 0..1
+  final double size;
+  final String label, sub;
+  final Color color, track, textColor;
+  const ProgressRing({
+    super.key,
+    required this.value,
+    required this.label,
+    required this.sub,
+    this.size = 72,
+    this.color = Colors.white,
+    this.track = const Color(0x33FFFFFF),
+    this.textColor = Colors.white,
+  });
+
+  @override
+  Widget build(BuildContext c) => SizedBox(
+        width: size,
+        height: size,
+        child: Stack(alignment: Alignment.center, children: [
+          CustomPaint(
+              size: Size.square(size),
+              painter: _RingPainter(value.clamp(0.0, 1.0), color, track)),
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(label,
+                style: TextStyle(
+                    color: textColor,
+                    fontSize: size * .24,
+                    fontWeight: FontWeight.w800,
+                    height: 1)),
+            const SizedBox(height: 1),
+            Text(sub,
+                style: TextStyle(
+                    color: textColor.withValues(alpha: .7), fontSize: size * .115)),
+          ]),
+        ]),
+      );
+}
+
+class _RingPainter extends CustomPainter {
+  final double v;
+  final Color color, track;
+  _RingPainter(this.v, this.color, this.track);
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    const stroke = 6.0;
+    final rect = Rect.fromLTWH(stroke / 2, stroke / 2, s.width - stroke,
+        s.height - stroke);
+    final bg = Paint()
+      ..color = track
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+    canvas.drawArc(rect, 0, 6.2832, false, bg);
+    final fg = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, -1.5708, 6.2832 * v, false, fg);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.v != v || old.color != color;
+}
+
+/// Kotak tanggal (angka + bulan) untuk kartu agenda.
+class DateBadge extends StatelessWidget {
+  final DateTime date;
+  final Color bg, fg;
+  const DateBadge(this.date, {super.key, this.bg = kSoft, this.fg = kPrimary});
+
+  static const _bulan = [
+    'JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN',
+    'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'
+  ];
+
+  @override
+  Widget build(BuildContext c) => Container(
+        width: 46,
+        height: 52,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+            color: bg, borderRadius: BorderRadius.circular(14)),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Text('${date.day}',
+              style: TextStyle(
+                  color: fg,
+                  fontSize: 17,
+                  height: 1.05,
+                  fontWeight: FontWeight.w800)),
+          Text(_bulan[date.month - 1],
+              style: TextStyle(
+                  color: fg,
+                  fontSize: 9,
+                  letterSpacing: .6,
+                  fontWeight: FontWeight.w700)),
+        ]),
+      );
+}
+
+/// Kartu aksi berikon Material (pengganti kartu beremoji).
+Widget tileCard({
+  required IconData icon,
+  required String title,
+  String? sub,
+  VoidCallback? onTap,
+  Color bg = kSoft,
+  Color fg = kPrimary,
+  Widget? trailing,
+}) =>
+    Card2(
+      onTap: onTap,
+      child: Row(children: [
+        IconTile(icon, size: 44, bg: bg, fg: fg),
+        const SizedBox(width: 12),
+        Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+          if (sub != null) ...[
+            const SizedBox(height: 2),
+            Text(sub,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: kMuted, fontSize: 11.5, height: 1.35)),
+          ],
+        ])),
+        trailing ??
+            const Icon(Icons.chevron_right_rounded, size: 20, color: kMuted),
+      ]),
+    );
+
+/// Kartu statistik ringkas: ikon kecil, angka besar, label.
+Widget statTile({
+  required IconData icon,
+  required String value,
+  required String label,
+  Color bg = kSoft,
+  Color fg = kPrimary,
+}) =>
+    Expanded(
+      child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 4),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+              color: kSurface,
+              borderRadius: BorderRadius.circular(kRCard),
+              border: Border.all(color: kLine)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+                width: 26,
+                height: 26,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: bg, borderRadius: BorderRadius.circular(8)),
+                child: Icon(icon, size: 15, color: fg)),
+            const SizedBox(height: 8),
+            Text(value,
+                style: const TextStyle(
+                    fontSize: 19, height: 1.1, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 2),
+            Text(label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: kMuted, fontSize: 10.5)),
+          ])),
+    );
+
+/// Header bagian dengan tautan "Lihat semua".
+class SectionHead extends StatelessWidget {
+  final String title;
+  final String? action;
+  final VoidCallback? onAction;
+  const SectionHead(this.title, {super.key, this.action, this.onAction});
+
+  @override
+  Widget build(BuildContext c) => Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 8),
+        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Text(title,
+              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
+          if (action != null)
+            GestureDetector(
+                onTap: onAction,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(action!,
+                      style: const TextStyle(
+                          color: kAccent,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700)),
+                  const Icon(Icons.chevron_right_rounded,
+                      size: 16, color: kAccent),
+                ])),
+        ]),
+      );
+}

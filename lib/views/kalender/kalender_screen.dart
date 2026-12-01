@@ -119,35 +119,41 @@ class _KalenderScreenState extends State<KalenderScreen> {
   }
 
   Widget _agendaCard(BuildContext c, AgendaEvent a) => Card2(
-        child: Row(children: [
-          Container(
-            width: 54,
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(
-                color: kSoft, borderRadius: BorderRadius.circular(14)),
-            child: Column(children: [
-              Text('${a.date.day}',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700, fontSize: 18)),
-              Text(bulan[a.date.month - 1].substring(0, 3),
-                  style: const TextStyle(color: kMuted, fontSize: 10)),
-            ]),
-          ),
+        padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          DateBadge(a.date, bg: kSoft, fg: kPrimary),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(a.title,
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  if (a.desc.isNotEmpty)
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 13.5)),
+                  if (a.desc.isNotEmpty) ...[
+                    const SizedBox(height: 2),
                     Text(a.desc,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: kMuted, fontSize: 12)),
-                  Text(
-                      '${fmtTime(a.date)} · ${a.jenis}${a.kelas == null ? '' : ' · ${a.kelas}'}',
-                      style: const TextStyle(color: kMuted, fontSize: 11)),
+                        style: const TextStyle(
+                            color: kMuted, fontSize: 11.5, height: 1.4)),
+                  ],
+                  const SizedBox(height: 6),
+                  Row(children: [
+                    const Icon(Icons.schedule_rounded, size: 12, color: kMuted),
+                    const SizedBox(width: 4),
+                    Text(fmtTime(a.date),
+                        style:
+                            const TextStyle(color: kMuted, fontSize: 10.5)),
+                    const SizedBox(width: 8),
+                    Pill(a.jenis),
+                    if (a.kelas != null) ...[
+                      const SizedBox(width: 5),
+                      Pill(a.kelas!, bg: kBg, fg: kMuted),
+                    ],
+                  ]),
                 ]),
           ),
           if (Session.isAdmin || a.ownerUid == Session.uid)
@@ -257,7 +263,7 @@ class _AgendaFormState extends State<AgendaForm> {
         Card2(
           onTap: _pickDate,
           child: Row(children: [
-            const Emoji('📅', size: 44),
+            const IconTile(Icons.calendar_month_rounded, size: 44),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -282,7 +288,7 @@ class _AgendaFormState extends State<AgendaForm> {
           const SizedBox(height: 6),
           Card2(
             child: Row(children: [
-              const Emoji('🏫', size: 44),
+              const IconTile(Icons.meeting_room_outlined, size: 44),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

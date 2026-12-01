@@ -21,6 +21,7 @@ import 'package:sekolahku/views/layanan/aspirasi_screen.dart';
 import 'package:sekolahku/views/layanan/lost_found_screen.dart';
 import 'package:sekolahku/views/layanan/pengaduan_screen.dart';
 import 'package:sekolahku/views/mading/mading_screen.dart';
+import 'package:sekolahku/views/notif/notif_screen.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 
 /// Satu tab pada bilah navigasi bawah.
@@ -43,6 +44,15 @@ class HomeShell extends StatefulWidget {
 /// diberi pil lembut. Isi tab menyesuaikan role, tetapi kerangkanya sama.
 class _HomeShellState extends State<HomeShell> {
   int tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Dukungan tautan langsung: /?tab=3#/home membuka tab tertentu
+    // (dipakai untuk uji tampilan & deep link dari notifikasi).
+    final t = int.tryParse(Uri.base.queryParameters['tab'] ?? '');
+    if (t != null && t >= 0) tab = t;
+  }
 
   List<_Tab> get _tabs {
     const beranda = _Tab('Beranda', Icons.home_outlined, Icons.home_rounded, _Beranda());
@@ -152,7 +162,16 @@ class _Beranda extends StatelessWidget {
 
 class _HomeHeader extends StatelessWidget {
   final String sub;
-  const _HomeHeader({required this.sub});
+  final Widget? ring;
+  const _HomeHeader({required this.sub, this.ring});
+
+  String get _sapaan {
+    final h = DateTime.now().hour;
+    if (h < 11) return 'Selamat pagi,';
+    if (h < 15) return 'Selamat siang,';
+    if (h < 18) return 'Selamat sore,';
+    return 'Selamat malam,';
+  }
 
   @override
   Widget build(BuildContext c) {
@@ -180,8 +199,9 @@ class _HomeHeader extends StatelessWidget {
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Selamat datang kembali',
-                      style: TextStyle(color: Colors.white70, fontSize: 11)),
+                  Text(_sapaan,
+                      style: const TextStyle(
+                          color: Colors.white70, fontSize: 11.5)),
                   const SizedBox(height: 1),
                   Text(Session.name,
                       maxLines: 1,
@@ -192,6 +212,7 @@ class _HomeHeader extends StatelessWidget {
                           fontWeight: FontWeight.w800)),
                 ]),
           ),
+          if (ring != null) ...[const SizedBox(width: 6), ring!],
         ]),
         const SizedBox(height: 10),
         Text(sub,
@@ -247,45 +268,71 @@ class _SiswaHome extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final nis = Session.nis ?? '';
-    return AppPage.named('Beranda', back: false, action: const _HeaderActions(), children: [
-      const _HomeHeader(sub: 'Semangat belajar hari ini!'),
-      StreamBuilder<List<Grade>>(
-        stream: FirebaseService.i.gradesFor(nis),
-        builder: (c, gs) {
-          final grades = gs.data ?? const <Grade>[];
-          final avg = grades.isEmpty
-              ? 0.0
-              : grades.map((g) => g.nilai).reduce((a, b) => a + b) / grades.length;
-          return StreamBuilder<List<Attendance>>(
-            stream: FirebaseService.i.attendanceFor(nis),
-            builder: (c, as) {
-              final att = as.data ?? const <Attendance>[];
-              final hadir = att.where((a) => a.status == 'Hadir').length;
-              final pct = att.isEmpty ? 0 : (hadir * 100 / att.length).round();
-              return Row(children: [
-                statBox(grades.isEmpty ? '-' : avg.toStringAsFixed(1),
-                    'Rata-rata nilai', kSoft),
-                statBox(att.isEmpty ? '-' : '$pct%', 'Kehadiran', kGreenBg),
-                statBox('${att.length}', 'Pertemuan', kYellowBg),
+    return AppPage.named('Beranda', back: false,
+        action: const _HeaderActions(), children: [
+      StreamBuilder<List<Attendance>>(
+        stream: FirebaseService.i.attendanceFor(nis),
+        builder: (c, as) {
+          final att = as.data ?? const <Attendance>[];
+          final hadir = att.where((a) => a.status == 'Hadir').length;
+          final pct = att.isEmpty ? 0 : (hadir * 100 / att.length).round();
+          return StreamBuilder<List<Grade>>(
+            stream: FirebaseService.i.gradesFor(nis),
+            builder: (c, gs) {
+              final grades = gs.data ?? const <Grade>[];
+              final avg = grades.isEmpty
+                  ? 0.0
+                  : grades.map((g) => g.nilai).reduce((a, b) => a + b) /
+                      grades.length;
+              return Column(children: [
+                _HomeHeader(
+                  sub: 'Semangat belajar hari ini!',
+                  ring: ProgressRing(
+                    value: pct / 100,
+                    label: '$pct%',
+                    sub: 'hadir',
+                    size: 66,
+                  ),
+                ),
+                Row(children: [
+                  statTile(
+                      icon: Icons.grading_rounded,
+                      value: grades.isEmpty ? '-' : avg.toStringAsFixed(1),
+                      label: 'Rata-rata',
+                      bg: kSoft),
+                  statTile(
+                      icon: Icons.fact_check_outlined,
+                      value: att.isEmpty ? '-' : '$pct%',
+                      label: 'Kehadiran',
+                      bg: kGreenBg,
+                      fg: kGreen),
+                  statTile(
+                      icon: Icons.event_available_outlined,
+                      value: '${att.length}',
+                      label: 'Pertemuan',
+                      bg: kYellowBg,
+                      fg: kAmber),
+                ]),
               ]);
             },
           );
         },
       ),
-      const SizedBox(height: 8),
       _SectionTitle('Aksi cepat'),
       _QuickGrid(items: [
-        ('📊', 'Nilai saya', () => go(c, const NilaiScreen())),
-        ('🗓️', 'Absensi', () => go(c, const AbsenScreen())),
-        ('📝', 'Catatan guru', () => go(c, const CatatanScreen())),
-        ('🎒', 'Lost & found', () => go(c, const LostFoundScreen())),
+        (Icons.insights_rounded, 'Nilai saya', () => go(c, const NilaiScreen())),
+        (Icons.event_note_rounded, 'Absensi', () => go(c, const AbsenScreen())),
+        (Icons.sticky_note_2_outlined, 'Catatan guru',
+            () => go(c, const CatatanScreen())),
+        (Icons.backpack_outlined, 'Lost & found',
+            () => go(c, const LostFoundScreen())),
       ]),
-      const SizedBox(height: 8),
-      _SectionTitle('Agenda terdekat'),
+      _SectionTitle('Agenda terdekat',
+          more: 'Kalender', onMore: () => go(c, const KalenderScreen())),
       _AgendaPreview(kelas: Session.kelas),
-      const SizedBox(height: 8),
-      _SectionTitle('Mading terbaru'),
-      _MadingPreview(),
+      _SectionTitle('Mading terbaru',
+          more: 'Lihat semua', onMore: () => go(c, const MadingScreen())),
+      const _MadingPreview(),
     ]);
   }
 }
@@ -319,10 +366,10 @@ class _GuruHome extends StatelessWidget {
         const SizedBox(height: 8),
         _SectionTitle('Aksi cepat'),
         _QuickGrid(items: [
-          ('📊', 'Input nilai', () => go(c, const NilaiScreen())),
-          ('🗓️', 'Input absen', () => go(c, const AbsenScreen())),
-          ('📝', 'Catatan guru', () => go(c, const CatatanScreen())),
-          ('📆', 'Booking fasilitas', () => go(c, const BookingScreen())),
+          (Icons.insights_rounded, 'Input nilai', () => go(c, const NilaiScreen())),
+          (Icons.event_note_rounded, 'Input absen', () => go(c, const AbsenScreen())),
+          (Icons.sticky_note_2_outlined, 'Catatan guru', () => go(c, const CatatanScreen())),
+          (Icons.meeting_room_outlined, 'Booking fasilitas', () => go(c, const BookingScreen())),
         ]),
         if (Session.isWaliKelas) ...[
           const SizedBox(height: 8),
@@ -431,10 +478,10 @@ class _WaliHomeState extends State<_WaliHome> {
         const SizedBox(height: 8),
         _SectionTitle('Aksi cepat'),
         _QuickGrid(items: [
-          ('📊', 'Nilai anak', () => go(c, const NilaiScreen())),
-          ('🗓️', 'Absensi anak', () => go(c, const AbsenScreen())),
-          ('📝', 'Catatan guru', () => go(c, const CatatanScreen())),
-          ('💬', 'Lapor & aspirasi', () => go(c, const AspirasiScreen())),
+          (Icons.grading_rounded, 'Nilai anak', () => go(c, const NilaiScreen())),
+          (Icons.fact_check_outlined, 'Absensi anak', () => go(c, const AbsenScreen())),
+          (Icons.sticky_note_2_outlined, 'Catatan guru', () => go(c, const CatatanScreen())),
+          (Icons.forum_outlined, 'Lapor & aspirasi', () => go(c, const AspirasiScreen())),
         ]),
         const SizedBox(height: 8),
         _SectionTitle('Agenda akademik'),
@@ -538,10 +585,10 @@ class _AdminHome extends StatelessWidget {
         ),
         _SectionTitle('Manajemen'),
         _QuickGrid(items: [
-          ('👥', 'Pengguna', () => go(c, const PenggunaScreen())),
-          ('🏫', 'Kelas & siswa', () => go(c, const PenggunaScreen(initialTab: 1))),
-          ('📣', 'Mading', () => go(c, const MadingScreen())),
-          ('📆', 'Kalender', () => go(c, const KalenderScreen())),
+          (Icons.groups_rounded, 'Pengguna', () => go(c, const PenggunaScreen())),
+          (Icons.school_outlined, 'Kelas & siswa', () => go(c, const PenggunaScreen(initialTab: 1))),
+          (Icons.campaign_outlined, 'Mading', () => go(c, const MadingScreen())),
+          (Icons.calendar_month_outlined, 'Kalender', () => go(c, const KalenderScreen())),
         ]),
         const SizedBox(height: 8),
         _SectionTitle('Jejak audit terakhir'),
@@ -615,9 +662,9 @@ class _KoperasiHome extends StatelessWidget {
         const SizedBox(height: 8),
         _SectionTitle('Aksi cepat'),
         _QuickGrid(items: [
-          ('🧾', 'Pesanan masuk', () => go(c, const KoperasiScreen())),
-          ('📦', 'Kelola produk', () => go(c, const KoperasiScreen(initialTab: 2))),
-          ('📊', 'Rekap penjualan', () => go(c, const KoperasiScreen(initialTab: 3))),
+          (Icons.receipt_long_outlined, 'Pesanan masuk', () => go(c, const KoperasiScreen())),
+          (Icons.inventory_2_outlined, 'Kelola produk', () => go(c, const KoperasiScreen(initialTab: 2))),
+          (Icons.bar_chart_rounded, 'Rekap penjualan', () => go(c, const KoperasiScreen(initialTab: 3))),
         ]),
       ]);
 }
@@ -704,27 +751,51 @@ class _AkunTab extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final u = Session.user;
-    return AppPage.named('Akun', back: false, children: [
-      Card2(
+    final initial = Session.name.isEmpty
+        ? '?'
+        : Session.name.trim().characters.first.toUpperCase();
+    return AppPage.named('Profil', back: false, children: [
+      GCard(
         child: Row(children: [
-          Emoji(roleEmoji(Session.role), size: 56),
-          const SizedBox(width: 12),
+          Container(
+            width: 62,
+            height: 62,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: .16),
+                borderRadius: BorderRadius.circular(20)),
+            child: Text(initial,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(Session.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: 16)),
+                          color: Colors.white,
+                          fontSize: 17.5,
+                          fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 2),
                   Text(u?.email ?? '-',
-                      style: const TextStyle(color: kMuted, fontSize: 12)),
-                  const SizedBox(height: 4),
-                  Pill(roleLabel(Session.role)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: Colors.white70, fontSize: 11.5)),
+                  const SizedBox(height: 8),
+                  Pill(roleLabel(Session.role),
+                      bg: Colors.white24, fg: Colors.white),
                 ]),
           ),
         ]),
       ),
-      const H('Data akun'),
+      const SectionHead('Informasi akun'),
       Card2(
         child: Column(children: [
           kv('Nama', Session.name),
@@ -735,21 +806,51 @@ class _AkunTab extends StatelessWidget {
           if (u?.waliKelas != null) kv('Wali kelas', u!.waliKelas!),
           if (u?.jabatan != null) kv('Jabatan', u!.jabatan!.label),
           if (u?.mapel.isNotEmpty ?? false) kv('Mapel', u!.mapel.join(', ')),
+          if (u?.kelasAjar.isNotEmpty ?? false)
+            kv('Kelas ajar', u!.kelasAjar.join(', ')),
+          if (u?.phone != null && u!.phone!.isNotEmpty) kv('No. HP', u.phone!),
         ]),
       ),
-      const SizedBox(height: 8),
+      const SectionHead('Lainnya'),
+      tileCard(
+        icon: Icons.notifications_none_rounded,
+        title: 'Notifikasi',
+        sub: 'Pengumuman, persetujuan, dan pesanan',
+        bg: kYellowBg,
+        fg: kAmber,
+        onTap: () => go(c, const NotifScreen()),
+      ),
+      tileCard(
+        icon: Icons.support_agent_rounded,
+        title: 'Pusat layanan',
+        sub: 'Pengaduan fasilitas, aspirasi, lost & found',
+        bg: kGreenBg,
+        fg: kGreen,
+        onTap: () => go(c, const LayananScreen()),
+      ),
+      tileCard(
+        icon: Icons.info_outline_rounded,
+        title: 'Tentang aplikasi',
+        sub: 'SekolahKu v1.0 · PRD 27 November 2026',
+        bg: kSoft,
+        onTap: () => showAboutDialog(
+          context: c,
+          applicationName: 'SekolahKu',
+          applicationVersion: '1.0',
+          applicationLegalese: 'Aplikasi manajemen sekolah · TA 2025/2026',
+        ),
+      ),
+      const SizedBox(height: 14),
       Btn('Keluar', () async {
         await FirebaseService.i.logout();
         if (c.mounted) {
           Navigator.pushNamedAndRemoveUntil(c, '/auth', (r) => false);
         }
       }, outlined: true),
+      const SizedBox(height: 4),
       const Center(
-        child: Padding(
-          padding: EdgeInsets.only(top: 12),
-          child: Text('SekolahKu v1.0 · PRD 27 November 2026',
-              style: TextStyle(color: kMuted, fontSize: 11)),
-        ),
+        child: Text('SekolahKu v1.0 · PRD 27 November 2026',
+            style: TextStyle(color: kMuted, fontSize: 10.5)),
       ),
     ]);
   }
@@ -761,39 +862,61 @@ class _AkunTab extends StatelessWidget {
 
 class _SectionTitle extends StatelessWidget {
   final String text;
-  const _SectionTitle(this.text);
+  final String? more;
+  final VoidCallback? onMore;
+  const _SectionTitle(this.text, {this.more, this.onMore});
   @override
-  Widget build(BuildContext c) => Padding(
-        padding: const EdgeInsets.only(top: 6, bottom: 8),
-        child: Text(text,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-      );
+  Widget build(BuildContext c) =>
+      SectionHead(text, action: more, onAction: onMore);
 }
 
 class _QuickGrid extends StatelessWidget {
-  final List<(String, String, VoidCallback)> items;
+  final List<(IconData, String, VoidCallback)> items;
   const _QuickGrid({required this.items});
+
+  static const _warna = [
+    (kSoft, kPrimary),
+    (kGreenBg, kGreen),
+    (kYellowBg, kAmber),
+    (kLavenderBg, kAccent),
+  ];
 
   @override
   Widget build(BuildContext c) {
-    final width = (MediaQuery.sizeOf(c).width - 56) / 2;
+    final width = (MediaQuery.sizeOf(c).width - 54) / 2;
     return Wrap(spacing: 10, runSpacing: 10, children: [
-      for (final item in items)
+      for (var i = 0; i < items.length; i++)
         SizedBox(
           width: width,
-          child: Card2(
-            onTap: item.$3,
-            padding: const EdgeInsets.all(12),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Emoji(item.$1, size: 40),
-                  const SizedBox(height: 8),
-                  Text(item.$2,
-                      maxLines: 2,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: 12)),
-                ]),
+          child: Container(
+            decoration: BoxDecoration(
+                color: kSurface,
+                borderRadius: BorderRadius.circular(kRCard),
+                border: Border.all(color: kLine)),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(kRCard),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(kRCard),
+                onTap: items[i].$3,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        IconTile(items[i].$1,
+                            size: 38,
+                            bg: _warna[i % 4].$1,
+                            fg: _warna[i % 4].$2),
+                        const SizedBox(height: 9),
+                        Text(items[i].$2,
+                            maxLines: 2,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w700, fontSize: 12.5)),
+                      ]),
+                ),
+              ),
+            ),
           ),
         ),
     ]);
@@ -823,19 +946,24 @@ class _AgendaPreview extends StatelessWidget {
             for (final a in list)
               Card2(
                 child: Row(children: [
-                  Emoji(a.emoji, size: 42),
-                  const SizedBox(width: 10),
+                  DateBadge(a.date, bg: kSoft, fg: kPrimary),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(a.title,
-                              style: const TextStyle(fontWeight: FontWeight.w700)),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w700, fontSize: 13.5)),
+                          const SizedBox(height: 3),
                           Text('${fmtDate(a.date)} · ${a.jenis}',
                               style: const TextStyle(
                                   color: kMuted, fontSize: 11)),
                         ]),
                   ),
+                  const SizedBox(width: 6),
                   Pill(a.jenis),
                 ]),
               ),
@@ -845,6 +973,8 @@ class _AgendaPreview extends StatelessWidget {
 }
 
 class _MadingPreview extends StatelessWidget {
+  const _MadingPreview();
+
   @override
   Widget build(BuildContext c) => StreamBuilder<List<Mading>>(
         stream: FirebaseService.i.madingsStream(),
@@ -860,23 +990,41 @@ class _MadingPreview extends StatelessWidget {
           return Column(children: [
             for (final m in list)
               Card2(
+                padding: const EdgeInsets.all(10),
                 child: Row(children: [
-                  Emoji(m.emoji, size: 42),
-                  const SizedBox(width: 10),
+                  FotoBox(
+                    m.imageUrl,
+                    width: 68,
+                    height: 62,
+                    radius: 12,
+                    fallback: Icons.campaign_outlined,
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Row(children: [
+                            Pill(m.cat, bg: kSoft, fg: kPrimary),
+                            if (m.pinned) ...[
+                              const SizedBox(width: 6),
+                              const Pill('Penting', bg: kYellowBg, fg: kAmber),
+                            ],
+                          ]),
+                          const SizedBox(height: 4),
                           Text(m.title,
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w700)),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                  height: 1.3)),
+                          const SizedBox(height: 3),
                           Text('${m.by} · ${fmtRelative(m.createdAt)}',
                               style: const TextStyle(
-                                  color: kMuted, fontSize: 11)),
+                                  color: kMuted, fontSize: 10.5)),
                         ]),
                   ),
-                  if (m.pinned) const Pill('📌', bg: kYellowBg, fg: kAmber),
                 ]),
               ),
           ]);

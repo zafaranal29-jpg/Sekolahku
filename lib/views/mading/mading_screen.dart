@@ -82,49 +82,88 @@ class _MadingScreenState extends State<MadingScreen> {
         ],
       );
 
-  Widget _card(BuildContext c, Mading m) => Card2(
-        onTap: () => go(c, MadingDetail(mading: m)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Emoji(m.emoji, size: 44),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(m.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                    Text('${m.by} · ${fmtRelative(m.createdAt)}',
-                        style: const TextStyle(color: kMuted, fontSize: 11)),
-                  ]),
-            ),
-            if (m.pinned) const Pill('📌', bg: kYellowBg, fg: kAmber),
-          ]),
-          const SizedBox(height: 8),
-          Text(m.body,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: kMuted, fontSize: 12)),
-          const SizedBox(height: 8),
-          Row(children: [
-            Pill(m.cat),
-            const SizedBox(width: 6),
-            Pill(
-                m.targetType == 'Semua'
-                    ? 'Semua'
-                    : '${m.targetType}: ${m.targetValue}',
-                bg: kBg,
-                fg: kMuted),
-            if (m.attachmentUrl != null) ...[
-              const SizedBox(width: 6),
-              const Pill('📎 Lampiran', bg: kBg, fg: kMuted),
-            ],
-            const Spacer(),
-            Pill.status(m.status),
-          ]),
-        ]),
+  Widget _card(BuildContext c, Mading m) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Material(
+          color: kSurface,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(kRCard),
+              side: const BorderSide(color: kLine)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => go(c, MadingDetail(mading: m)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if ((m.imageUrl ?? '').isNotEmpty)
+                Stack(children: [
+                  FotoBox(m.imageUrl,
+                      width: double.infinity,
+                      height: 132,
+                      radius: 0,
+                      fallback: Icons.campaign_outlined),
+                  Positioned(
+                    top: 10,
+                    left: 10,
+                    child: Pill(m.cat,
+                        bg: kSurface.withValues(alpha: .92), fg: kPrimary),
+                  ),
+                  if (m.pinned)
+                    const Positioned(
+                      top: 10,
+                      right: 10,
+                      child: Pill('Penting', bg: kAmberBg, fg: kAmber),
+                    ),
+                ]),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if ((m.imageUrl ?? '').isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(children: [
+                            Pill(m.cat),
+                            const Spacer(),
+                            if (m.pinned)
+                              const Pill('Penting', bg: kAmberBg, fg: kAmber),
+                          ]),
+                        ),
+                      Text(m.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                              height: 1.3)),
+                      const SizedBox(height: 4),
+                      Text(m.body,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              color: kMuted, fontSize: 11.5, height: 1.45)),
+                      const SizedBox(height: 8),
+                      Row(children: [
+                        const Icon(Icons.person_outline_rounded,
+                            size: 13, color: kMuted),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text('${m.by} · ${fmtRelative(m.createdAt)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  color: kMuted, fontSize: 10.5)),
+                        ),
+                        if (m.attachmentUrl != null)
+                          const Icon(Icons.attach_file_rounded,
+                              size: 14, color: kMuted),
+                        const SizedBox(width: 6),
+                        Pill.status(m.status),
+                      ]),
+                    ]),
+              ),
+            ]),
+          ),
+        ),
       );
 }
 
@@ -155,14 +194,8 @@ class MadingDetail extends StatelessWidget {
             ]),
             if (mading.imageUrl != null) ...[
               const SizedBox(height: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Image.network(mading.imageUrl!,
-                    height: 180,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (c, e, s) => const SizedBox.shrink()),
-              ),
+              FotoBox(mading.imageUrl,
+                  height: 190, width: double.infinity, radius: 14),
             ],
             const SizedBox(height: 12),
             Text(mading.body, style: const TextStyle(height: 1.5)),

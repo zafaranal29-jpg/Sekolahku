@@ -111,9 +111,23 @@ class _StudentGrades extends StatelessWidget {
                         fontWeight: FontWeight.w700, fontSize: 13)),
               ),
             Row(children: [
-              statBox(avg.toStringAsFixed(1), 'Rata-rata', kSoft),
-              statBox('${grades.length}', 'Jumlah nilai', kGreenBg),
-              statBox('${byMapel.length}', 'Mapel', kYellowBg),
+              statTile(
+                  icon: Icons.insights_rounded,
+                  value: avg.toStringAsFixed(1),
+                  label: 'Rata-rata',
+                  bg: kSoft),
+              statTile(
+                  icon: Icons.fact_check_outlined,
+                  value: '${grades.length}',
+                  label: 'Jumlah nilai',
+                  bg: kGreenBg,
+                  fg: kGreen),
+              statTile(
+                  icon: Icons.menu_book_outlined,
+                  value: '${byMapel.length}',
+                  label: 'Mapel',
+                  bg: kYellowBg,
+                  fg: kAmber),
             ]),
             const SizedBox(height: 8),
             MiniBars('Rata-rata per mapel', mapelAvg,
@@ -126,26 +140,62 @@ class _StudentGrades extends StatelessWidget {
 
   Widget _mapelCard(String mapel, List<Grade> list) {
     final avg = list.map((g) => g.nilai).reduce((a, b) => a + b) / list.length;
+    final (bg, fg) = avg >= 85
+        ? (kGreenBg, kGreen)
+        : avg >= 70
+            ? (kSoft, kPrimary)
+            : (kYellowBg, kAmber);
     return Card2(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
+          IconTile(Icons.menu_book_rounded, size: 36, bg: kSoft, fg: kPrimary),
+          const SizedBox(width: 10),
           Expanded(
-            child: Text(mapel,
-                style: const TextStyle(fontWeight: FontWeight.w700)),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(mapel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 13.5)),
+                  Text('${list.length} penilaian',
+                      style:
+                          const TextStyle(color: kMuted, fontSize: 10.5)),
+                ]),
           ),
-          Pill(avg.toStringAsFixed(1), bg: kSoft, fg: kPrimary),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+                color: bg, borderRadius: BorderRadius.circular(kRPill)),
+            child: Text(avg.toStringAsFixed(1),
+                style: TextStyle(
+                    color: fg, fontSize: 12.5, fontWeight: FontWeight.w800)),
+          ),
         ]),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(kRPill),
+          child: LinearProgressIndicator(
+            value: (avg / 100).clamp(0.0, 1.0),
+            minHeight: 5,
+            backgroundColor: kField,
+            valueColor: AlwaysStoppedAnimation(fg),
+          ),
+        ),
+        const SizedBox(height: 10),
         for (final g in list.take(4))
           Padding(
-            padding: const EdgeInsets.only(bottom: 2),
+            padding: const EdgeInsets.only(bottom: 6),
             child: Row(children: [
               Expanded(
                 child: Text('${g.jenis} · ${fmtDate(g.tanggal)}',
-                    style: const TextStyle(color: kMuted, fontSize: 11)),
+                    style: const TextStyle(color: kMuted, fontSize: 11.5)),
               ),
               Text(g.nilai.toStringAsFixed(0),
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 12.5)),
             ]),
           ),
       ]),

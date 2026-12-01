@@ -41,10 +41,33 @@ class FirebaseService {
       await Firebase.initializeApp(
           options: DefaultFirebaseOptions.currentPlatform);
     }
+    if (kIsWeb) {
+      // Di web, saluran streaming Firestore bisa macet di balik proxy/jaringan
+      // sekolah (listener berhenti di ConnectionState.waiting). Auto-deteksi
+      // long-polling membuat listener tetap jalan walau WebSocket diblokir.
+      db.settings = const Settings(
+        persistenceEnabled: false,
+        webExperimentalAutoDetectLongPolling: true,
+      );
+    }
     _ready = true;
   }
 
   static const _tahunAjaran = '2025/2026';
+
+  /// Emit data awal lewat `get()` dulu, lalu lanjutkan listener realtime.
+  ///
+  /// Di web, listener Firestore kadang tertahan di `ConnectionState.waiting`
+  /// (jaringan sekolah/proxy yang memblokir streaming). Dengan membaca sekali
+  /// di awal, daftar tetap tampil walau kanal realtime belum tersambung.
+  Stream<T> _firstThenLive<T>(Future<T> Function() first, Stream<T> live) async* {
+    try {
+      yield await first();
+    } catch (e) {
+      debugPrint('baca awal gagal: $e');
+    }
+    yield* live;
+  }
 
   // =====================================================================
   // AUTH
@@ -742,15 +765,19 @@ class FirebaseService {
 
   Stream<List<Mading>> madingsStream() {
     if (!_ready) return Stream.value(const []);
-    return db.collection('madings').snapshots().map((s) {
-      final list = s.docs.map((d) => Mading.fromDoc(d.id, d.data())).toList()
-        ..sort((a, b) {
-          if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
-          return b.createdAt.compareTo(a.createdAt);
-        });
-      return list;
-    });
+    return _firstThenLive(
+      () async => _mapMadings(await db.collection('madings').get()),
+      db.collection('madings').snapshots().map(_mapMadings),
+    );
   }
+
+  List<Mading> _mapMadings(QuerySnapshot<Map<String, dynamic>> s) => s.docs
+      .map((d) => Mading.fromDoc(d.id, d.data()))
+      .toList()
+    ..sort((a, b) {
+      if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
+      return b.createdAt.compareTo(a.createdAt);
+    });
 
   Future<void> createMading(Mading m) async {
     final ref = db.collection('madings').doc();
@@ -801,12 +828,16 @@ class FirebaseService {
 
   Stream<List<AgendaEvent>> agendasStream() {
     if (!_ready) return Stream.value(const []);
-    return db.collection('agendas').snapshots().map((s) {
-      final list = s.docs.map((d) => AgendaEvent.fromDoc(d.id, d.data())).toList()
-        ..sort((a, b) => a.date.compareTo(b.date));
-      return list;
-    });
+    return _firstThenLive(
+      () async => _mapAgendas(await db.collection('agendas').get()),
+      db.collection('agendas').snapshots().map(_mapAgendas),
+    );
   }
+
+  List<AgendaEvent> _mapAgendas(QuerySnapshot<Map<String, dynamic>> s) => s.docs
+      .map((d) => AgendaEvent.fromDoc(d.id, d.data()))
+      .toList()
+    ..sort((a, b) => a.date.compareTo(b.date));
 
   Future<void> addAgenda(AgendaEvent a) =>
       db.collection('agendas').doc().set(a.toMap());
@@ -1068,14 +1099,21 @@ class FirebaseService {
   // KOPERASI
   // =====================================================================
 
-  Stream<List<Product>> productsStream() {
+  /// Daftar produk. `all = true` dipakai layar Kelola (termasuk produk nonaktif).
+  Stream<List<Product>> productsStream({bool all = false}) {
     if (!_ready) return Stream.value(const []);
-    return db.collection('products').snapshots().map((s) {
-      final list = s.docs.map((d) => Product.fromDoc(d.id, d.data())).toList()
-        ..sort((a, b) => a.name.compareTo(b.name));
-      return list;
-    });
+    final col = db.collection('products');
+    final q = all ? col : col.where('active', isEqualTo: true);
+    return _firstThenLive(
+      () async => _mapProducts(await q.get()),
+      q.snapshots().map(_mapProducts),
+    );
   }
+
+  List<Product> _mapProducts(QuerySnapshot<Map<String, dynamic>> s) => s.docs
+      .map((d) => Product.fromDoc(d.id, d.data()))
+      .toList()
+    ..sort((a, b) => a.name.compareTo(b.name));
 
   Future<void> upsertProduct(Product p) async {
     if (p.id.isEmpty) {

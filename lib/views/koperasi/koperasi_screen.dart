@@ -21,6 +21,7 @@ class KoperasiScreen extends StatefulWidget {
 
 class _KoperasiScreenState extends State<KoperasiScreen> {
   late int tab = widget.initialTab;
+  String _kategori = 'Semua';
   final Map<String, int> cart = {};
 
   bool get _isStaff => Session.isKoperasi || Session.isAdmin;
@@ -56,8 +57,19 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                 sub: 'Koperasi belum menambahkan produk.');
           }
           final total = _total(products);
+          final cats = <String>{'Semua', ...products.map((p) => p.cat)};
+          final shown = _kategori == 'Semua'
+              ? products
+              : products.where((p) => p.cat == _kategori).toList();
+          final width = (MediaQuery.sizeOf(c).width - 50) / 2;
           return Column(children: [
-            for (final p in products) _productCard(c, p),
+            Chips(cats.toList(), cats.toList().indexOf(_kategori),
+                (i) => setState(() => _kategori = cats.toList()[i])),
+            const SizedBox(height: 4),
+            Wrap(spacing: 10, runSpacing: 10, children: [
+              for (final p in shown)
+                SizedBox(width: width, child: _productCard(c, p)),
+            ]),
             if (cart.isNotEmpty)
               Card2(
                 color: kSoft,
@@ -81,63 +93,107 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
         return sum + p.price * e.value;
       });
 
-  /// Thumbnail produk: foto kalau ada, kalau tidak pakai emoji (PRD F8).
-  Widget _thumb(Product p, {double size = 46}) => p.imageUrl == null
-      ? Emoji(p.emoji, size: size)
-      : ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Image.network(
-            p.imageUrl!,
-            width: size,
-            height: size,
-            fit: BoxFit.cover,
-            errorBuilder: (c, e, s) => Emoji(p.emoji, size: size),
-          ),
-        );
+  /// Thumbnail produk: foto asli kalau ada, kalau tidak ikon kategori (PRD F8).
+  Widget _thumb(Product p, {double size = 46}) => SizedBox(
+        width: size,
+        height: size,
+        child: FotoBox(p.imageUrl,
+            width: size, height: size, radius: 12, fallback: Icons.fastfood_outlined),
+      );
 
   Widget _productCard(BuildContext c, Product p) {
     final qty = cart[p.id] ?? 0;
-    return Card2(
-      child: Row(children: [
-        _thumb(p),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(p.name,
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text('${p.cat} · stok ${p.stock}',
-                    style: const TextStyle(color: kMuted, fontSize: 11)),
-                Text(rp(p.price),
+    return Container(
+      decoration: BoxDecoration(
+          color: kSurface,
+          borderRadius: BorderRadius.circular(kRCard),
+          border: Border.all(color: kLine)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Stack(children: [
+          FotoBox(p.imageUrl,
+              width: double.infinity,
+              height: 104,
+              radius: kRCard,
+              fallback: Icons.fastfood_outlined),
+          if (qty > 0)
+            Positioned(
+              top: 6,
+              right: 6,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                    color: kPrimary, borderRadius: BorderRadius.circular(kRPill)),
+                child: Text('$qty×',
                     style: const TextStyle(
-                        fontWeight: FontWeight.w700, color: kPrimary)),
-              ]),
-        ),
-        if (p.habis)
-          const Pill('Habis', bg: kRedBg, fg: kRed)
-        else
-          Row(children: [
-            IconButton(
-              icon: const Icon(Icons.remove_circle_outline, size: 20),
-              onPressed: qty == 0
-                  ? null
-                  : () => setState(() {
-                        if (qty - 1 == 0) {
-                          cart.remove(p.id);
-                        } else {
-                          cart[p.id] = qty - 1;
-                        }
-                      }),
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800)),
+              ),
             ),
-            Text('$qty'),
-            IconButton(
-              icon: const Icon(Icons.add_circle, size: 20),
-              onPressed: qty >= p.stock
-                  ? null
-                  : () => setState(() => cart[p.id] = qty + 1),
-            ),
+        ]),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(p.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontWeight: FontWeight.w700, fontSize: 13)),
+            const SizedBox(height: 2),
+            Text('Stok ${p.stock}',
+                style: const TextStyle(color: kMuted, fontSize: 10.5)),
+            const SizedBox(height: 6),
+            Row(children: [
+              Expanded(
+                  child: Text(rp(p.price),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                          color: kPrimary))),
+              if (p.habis)
+                const Pill('Habis', bg: kRedBg, fg: kRed)
+              else if (qty == 0)
+                GestureDetector(
+                  onTap: () => setState(() => cart[p.id] = 1),
+                  child: Container(
+                      width: 28,
+                      height: 28,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                          color: kPrimary,
+                          borderRadius: BorderRadius.circular(9)),
+                      child: const Icon(Icons.add_rounded,
+                          size: 17, color: Colors.white)),
+                )
+              else
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  GestureDetector(
+                    onTap: () => setState(() {
+                      if (qty - 1 == 0) {
+                        cart.remove(p.id);
+                      } else {
+                        cart[p.id] = qty - 1;
+                      }
+                    }),
+                    child: const Icon(Icons.remove_circle_outline,
+                        size: 22, color: kMuted),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text('$qty',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                  GestureDetector(
+                    onTap: qty >= p.stock
+                        ? null
+                        : () => setState(() => cart[p.id] = qty + 1),
+                    child: Icon(Icons.add_circle,
+                        size: 22, color: qty >= p.stock ? kLine : kPrimary),
+                  ),
+                ]),
+            ]),
           ]),
+        ),
       ]),
     );
   }
@@ -348,7 +404,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
         const SizedBox(height: 8),
         const H('Produk'),
         StreamBuilder<List<Product>>(
-          stream: FirebaseService.i.productsStream(),
+          stream: FirebaseService.i.productsStream(all: true),
           builder: (c, snap) {
             if (!snap.hasData) return const LoadingBox();
             final products = snap.data ?? const <Product>[];
