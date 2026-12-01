@@ -7,6 +7,37 @@ import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/models/role.dart';
 
+/// Tombol kecil bergaya outline untuk aksi kartu (Setujui / Tolak / Batalkan).
+Widget _miniBtn(String label, IconData icon, Color color,
+        {required VoidCallback onTap}) =>
+    SizedBox(
+      height: 42,
+      child: OutlinedButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, size: 16),
+        label: Text(label, overflow: TextOverflow.ellipsis),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: color,
+          backgroundColor: color.withValues(alpha: .08),
+          side: BorderSide(color: color.withValues(alpha: .4), width: 1.2),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(kRField)),
+          textStyle:
+              const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+      ),
+    );
+
+/// Item fasilitas untuk dropdown: ikon (dari emoji data lama) + nama.
+Widget _fasilitasItem(Facility f) => Row(children: [
+      Icon(iconForEmoji(f.emoji) ?? Icons.meeting_room_outlined,
+          size: 16, color: kMuted),
+      const SizedBox(width: 8),
+      Expanded(
+          child: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+    ]);
+
 /// Booking fasilitas (PRD F6).
 ///
 /// Pemohon: guru, wali kelas, ketua organisasi. Sistem cek bentrok, admin
@@ -51,53 +82,81 @@ class BookingScreen extends StatelessWidget {
   Widget _card(BuildContext c, BookingReq b) => Card2(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const Emoji('📆', size: 44),
-            const SizedBox(width: 10),
+            DateBadge(b.date, bg: kSoft, fg: kPrimary),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(b.facilityName,
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                    Text('${fmtDate(b.date)} · ${b.start}–${b.end}',
-                        style: const TextStyle(color: kMuted, fontSize: 11)),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 13.5)),
+                    const SizedBox(height: 3),
+                    Row(children: [
+                      const Icon(Icons.schedule_rounded,
+                          size: 13, color: kMuted),
+                      const SizedBox(width: 4),
+                      Text('${b.start}–${b.end}',
+                          style: const TextStyle(
+                              color: kMuted, fontSize: 11.5)),
+                    ]),
                   ]),
             ),
+            const SizedBox(width: 8),
             Pill.status(b.status),
           ]),
+          const SizedBox(height: 8),
+          Text(b.purpose, style: const TextStyle(fontSize: 12.5, height: 1.4)),
           const SizedBox(height: 4),
-          Text(b.purpose, style: const TextStyle(fontSize: 12)),
-          Text('Pemohon: ${b.by}',
-              style: const TextStyle(color: kMuted, fontSize: 11)),
-          if (b.reason != null)
-            Text('Alasan: ${b.reason}',
-                style: const TextStyle(color: kRed, fontSize: 11)),
-          if (Session.isAdmin && b.status == 'Menunggu') ...[
-            const SizedBox(height: 6),
+          Row(children: [
+            const Icon(Icons.person_outline_rounded, size: 13, color: kMuted),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text('Pemohon: ${b.by}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: kMuted, fontSize: 11)),
+            ),
+          ]),
+          if (b.reason != null) ...[
+            const SizedBox(height: 4),
             Row(children: [
-              TextButton(
-                onPressed: () async {
-                  await FirebaseService.i
-                      .decideBooking(b: b, approve: true);
-                  if (c.mounted) toast(c, 'Booking disetujui');
-                },
-                child: const Text('Setujui'),
-              ),
-              TextButton(
-                onPressed: () async {
-                  await FirebaseService.i.decideBooking(
-                      b: b, approve: false, reason: 'Jadwal tidak tersedia');
-                  if (c.mounted) toast(c, 'Booking ditolak');
-                },
-                child: const Text('Tolak'),
+              const Icon(Icons.info_outline_rounded, size: 13, color: kRed),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text('Alasan: ${b.reason}',
+                    style: const TextStyle(color: kRed, fontSize: 11)),
               ),
             ]),
           ],
-          if (!Session.isAdmin && b.status == 'Menunggu')
-            TextButton(
-              onPressed: () => FirebaseService.i.cancelBooking(b.id),
-              child: const Text('Batalkan pengajuan'),
-            ),
+          if (Session.isAdmin && b.status == 'Menunggu') ...[
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(
+                child: _miniBtn('Setujui', Icons.check_rounded, kGreen,
+                    onTap: () async {
+                  await FirebaseService.i.decideBooking(b: b, approve: true);
+                  if (c.mounted) toast(c, 'Booking disetujui');
+                }),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _miniBtn('Tolak', Icons.close_rounded, kRed,
+                    onTap: () async {
+                  await FirebaseService.i.decideBooking(b: b,
+                      approve: false, reason: 'Jadwal tidak tersedia');
+                  if (c.mounted) toast(c, 'Booking ditolak');
+                }),
+              ),
+            ]),
+          ],
+          if (!Session.isAdmin && b.status == 'Menunggu') ...[
+            const SizedBox(height: 8),
+            _miniBtn('Batalkan pengajuan', Icons.undo_rounded, kMuted,
+                onTap: () => FirebaseService.i.cancelBooking(b.id)),
+          ],
         ]),
       );
 }
@@ -127,14 +186,16 @@ class _BookingFormState extends State<BookingForm> {
           stream: FirebaseService.i.facilitiesStream(),
           builder: (c, snap) {
             final list = (snap.data ?? []).where((f) => f.active).toList();
+            final valid = list.any((f) => f.id == facilityId);
             return DropdownButtonFormField<String>(
-              initialValue: facilityId,
+              initialValue: valid ? facilityId : null,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Fasilitas'),
+              decoration: const InputDecoration(
+                  labelText: 'Fasilitas',
+                  prefixIcon: Icon(Icons.meeting_room_outlined, size: 18)),
               items: [
                 for (final f in list)
-                  DropdownMenuItem(
-                      value: f.id, child: Text('${f.emoji} ${f.name}')),
+                  DropdownMenuItem(value: f.id, child: _fasilitasItem(f)),
               ],
               onChanged: (v) => setState(() => facilityId = v),
             );
@@ -144,7 +205,7 @@ class _BookingFormState extends State<BookingForm> {
         Card2(
           onTap: _pickDate,
           child: Row(children: [
-            const Emoji('📅', size: 42),
+            const IconTile(Icons.event_rounded, size: 42),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -162,7 +223,9 @@ class _BookingFormState extends State<BookingForm> {
           Expanded(
             child: DropdownButtonFormField<String>(
               initialValue: start,
-              decoration: const InputDecoration(labelText: 'Mulai'),
+              decoration: const InputDecoration(
+                  labelText: 'Mulai',
+                  prefixIcon: Icon(Icons.schedule_rounded, size: 18)),
               items: [
                 for (final j in _jam)
                   DropdownMenuItem(value: j, child: Text(j)),
@@ -174,7 +237,9 @@ class _BookingFormState extends State<BookingForm> {
           Expanded(
             child: DropdownButtonFormField<String>(
               initialValue: end,
-              decoration: const InputDecoration(labelText: 'Selesai'),
+              decoration: const InputDecoration(
+                  labelText: 'Selesai',
+                  prefixIcon: Icon(Icons.schedule_rounded, size: 18)),
               items: [
                 for (final j in _jam)
                   DropdownMenuItem(value: j, child: Text(j)),

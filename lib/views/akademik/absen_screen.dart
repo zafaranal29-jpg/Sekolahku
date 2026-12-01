@@ -7,6 +7,73 @@ import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 
+/// Warna status absensi — satu sumber biar konsisten di seluruh layar.
+///   Hadir = hijau, Sakit = amber, Izin = biru, Alpa = merah.
+(Color, Color, IconData) _absenStyle(String status) => switch (status) {
+      'Hadir' => (kGreenBg, kGreen, Icons.check_circle_rounded),
+      'Sakit' => (kAmberBg, kAmber, Icons.sick_rounded),
+      'Izin' => (kSoft, kAccent, Icons.assignment_turned_in_rounded),
+      _ => (kRedBg, kRed, Icons.cancel_rounded), // Alpa
+    };
+
+/// Pil status absensi berwarna sesuai statusnya.
+class _StatusPill extends StatelessWidget {
+  final String status;
+  const _StatusPill(this.status);
+
+  @override
+  Widget build(BuildContext c) {
+    final (bg, fg, icon) = _absenStyle(status);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration:
+          BoxDecoration(color: bg, borderRadius: BorderRadius.circular(kRPill)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 13, color: fg),
+        const SizedBox(width: 5),
+        Text(status,
+            style:
+                TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w700)),
+      ]),
+    );
+  }
+}
+
+/// Chip pilih status pada form input absen (Hadir/Sakit/Izin/Alpa).
+class _StatusChip extends StatelessWidget {
+  final String status;
+  final bool selected;
+  final VoidCallback onTap;
+  const _StatusChip(this.status, {required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext c) {
+    final (bg, fg, icon) = _absenStyle(status);
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? bg : kField,
+          borderRadius: BorderRadius.circular(kRPill),
+          border: Border.all(
+              color: selected ? fg.withValues(alpha: .55) : kLine, width: 1.2),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 14, color: selected ? fg : kMuted),
+          const SizedBox(width: 6),
+          Text(status,
+              style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? fg : kMuted)),
+        ]),
+      ),
+    );
+  }
+}
+
 /// Absensi (PRD F10).
 class AbsenScreen extends StatefulWidget {
   const AbsenScreen({super.key});
@@ -24,8 +91,8 @@ class _AbsenScreenState extends State<AbsenScreen> {
     if (!_isTeacher) {
       final nis = Session.isWali ? Session.activeChildNis : Session.nis;
       if (nis == null || nis.isEmpty) {
-        return AppPage('Absensi', [
-          const EmptyState('🔗', 'Belum ada anak tertaut'),
+        return const AppPage('Absensi', [
+          EmptyState('🔗', 'Belum ada anak tertaut'),
         ]);
       }
       return AppPage('Absensi', [_Recap(nis: nis)]);
@@ -33,7 +100,7 @@ class _AbsenScreenState extends State<AbsenScreen> {
     return AppPage(
       'Absensi',
       [
-        Chips(['Rekap', 'Input absen'], input ? 1 : 0,
+        Chips(const ['Rekap', 'Input absen'], input ? 1 : 0,
             (i) => setState(() => input = i == 1)),
         const SizedBox(height: 4),
         if (input)
@@ -63,48 +130,107 @@ class _Recap extends StatelessWidget {
           if (list.isEmpty) {
             return const EmptyState('🗓️', 'Belum ada data kehadiran');
           }
+          final total = list.length;
           final hadir = list.where((a) => a.status == 'Hadir').length;
           final sakit = list.where((a) => a.status == 'Sakit').length;
           final izin = list.where((a) => a.status == 'Izin').length;
           final alpa = list.where((a) => a.status == 'Alpa').length;
-          final pct = (hadir * 100 / list.length).round();
-          return Column(children: [
+          final pct = (hadir * 100 / total).round();
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            GCard(
+              child: Row(children: [
+                ProgressRing(
+                  value: hadir / total,
+                  label: '$pct%',
+                  sub: 'hadir',
+                  size: 78,
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Rekap kehadiran',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 4),
+                        Text('$hadir dari $total pertemuan dihadiri',
+                            style: const TextStyle(
+                                color: Colors.white70, fontSize: 12)),
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          const Icon(Icons.emoji_events_rounded,
+                              size: 14, color: Colors.white70),
+                          const SizedBox(width: 6),
+                          Text(
+                              pct >= 80
+                                  ? 'Kehadiran baik'
+                                  : 'Perlu ditingkatkan',
+                              style: const TextStyle(
+                                  color: Colors.white70, fontSize: 11.5)),
+                        ]),
+                      ]),
+                ),
+              ]),
+            ),
+            MiniBars(
+                'Sebaran status',
+                [hadir / total, sakit / total, izin / total, alpa / total],
+                const ['Hadir', 'Sakit', 'Izin', 'Alpa']),
+            const SizedBox(height: 4),
             Row(children: [
-              statBox('$pct%', 'Kehadiran', kGreenBg),
-              statBox('$hadir', 'Hadir', kSoft),
-              statBox('$alpa', 'Alpa', kRedBg),
+              statTile(
+                  icon: Icons.check_circle_rounded,
+                  value: '$hadir',
+                  label: 'Hadir',
+                  bg: kGreenBg,
+                  fg: kGreen),
+              statTile(
+                  icon: Icons.sick_rounded,
+                  value: '$sakit',
+                  label: 'Sakit',
+                  bg: kAmberBg,
+                  fg: kAmber),
+              statTile(
+                  icon: Icons.assignment_turned_in_rounded,
+                  value: '$izin',
+                  label: 'Izin',
+                  bg: kSoft,
+                  fg: kAccent),
+              statTile(
+                  icon: Icons.cancel_rounded,
+                  value: '$alpa',
+                  label: 'Alpa',
+                  bg: kRedBg,
+                  fg: kRed),
             ]),
-            Row(children: [
-              statBox('$sakit', 'Sakit', kYellowBg),
-              statBox('$izin', 'Izin', kBlueBg),
-              statBox('${list.length}', 'Pertemuan', kBg),
-            ]),
-            const SizedBox(height: 8),
+            const SectionHead('Riwayat kehadiran'),
             for (final a in list.take(20))
               Card2(
                 child: Row(children: [
-                  Emoji(
-                      switch (a.status) {
-                        'Hadir' => '✅',
-                        'Sakit' => '🤒',
-                        'Izin' => '📄',
-                        _ => '❌',
-                      },
-                      size: 40),
-                  const SizedBox(width: 10),
+                  DateBadge(a.tanggal),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('${a.mapel} · pertemuan ${a.pertemuan}',
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w600)),
-                          Text('${fmtDate(a.tanggal)} · ${a.guruName}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                  color: kMuted, fontSize: 11)),
+                                  fontWeight: FontWeight.w700, fontSize: 13)),
+                          const SizedBox(height: 2),
+                          Text(a.guruName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  color: kMuted, fontSize: 11.5)),
                         ]),
                   ),
-                  Pill.status(a.status),
+                  const SizedBox(width: 8),
+                  _StatusPill(a.status),
                 ]),
               ),
           ]);
@@ -130,18 +256,20 @@ class _ClassRecap extends StatelessWidget {
             stream: FirebaseService.i.allAttendance(),
             builder: (c, as) {
               final all = as.data ?? const <Attendance>[];
-              return Column(children: [
-                if (kelas != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Pill('Kelas $kelas', bg: kSoft, fg: kPrimary),
-                    ),
-                  ),
-                for (final s in filtered)
-                  _row(s, all.where((a) => a.nis == s.nis).toList()),
-              ]);
+              return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (kelas != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Pill('Kelas $kelas', bg: kSoft, fg: kPrimary),
+                        ),
+                      ),
+                    for (final s in filtered)
+                      _row(s, all.where((a) => a.nis == s.nis).toList()),
+                  ]);
             },
           );
         },
@@ -151,35 +279,57 @@ class _ClassRecap extends StatelessWidget {
     if (list.isEmpty) {
       return Card2(
         child: Row(children: [
-          const Emoji('🧑‍🎓', size: 40),
-          const SizedBox(width: 10),
-          Expanded(child: Text(s.name)),
-          const Text('Belum ada data',
-              style: TextStyle(color: kMuted, fontSize: 11)),
+          const IconTile(Icons.person_rounded, size: 42),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(s.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 13.5)),
+                  const SizedBox(height: 2),
+                  Text('${s.kelas} · belum ada data',
+                      style: const TextStyle(color: kMuted, fontSize: 11.5)),
+                ]),
+          ),
         ]),
       );
     }
+    final total = list.length;
     final hadir = list.where((a) => a.status == 'Hadir').length;
-    final pct = (hadir * 100 / list.length).round();
+    final pct = (hadir * 100 / total).round();
     final alpa = list.where((a) => a.status == 'Alpa').length;
+    final ringColor = pct >= 80 ? kGreen : kAmber;
     return Card2(
       child: Row(children: [
-        const Emoji('🧑‍🎓', size: 40),
-        const SizedBox(width: 10),
+        ProgressRing(
+          value: hadir / total,
+          label: '$pct%',
+          sub: '',
+          size: 54,
+          color: ringColor,
+          track: kLine,
+          textColor: kInk,
+        ),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(s.name,
-                    style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text('${s.kelas} · ${list.length} pertemuan',
-                    style: const TextStyle(color: kMuted, fontSize: 11)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 13.5)),
+                const SizedBox(height: 2),
+                Text('${s.kelas} · $total pertemuan',
+                    style: const TextStyle(color: kMuted, fontSize: 11.5)),
               ]),
         ),
         if (alpa > 0) Pill('$alpa alpa', bg: kRedBg, fg: kRed),
-        const SizedBox(width: 6),
-        Pill('$pct%', bg: pct >= 80 ? kGreenBg : kYellowBg,
-            fg: pct >= 80 ? kGreen : kAmber),
       ]),
     );
   }
@@ -212,97 +362,111 @@ class _AbsenFormState extends State<AbsenForm> {
             for (final s in inKelas) {
               status.putIfAbsent(s.nis, () => 'Hadir');
             }
-            return Column(children: [
-              DropdownButtonFormField<String>(
-                initialValue: kelas,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Kelas'),
-                items: [
-                  for (final k in kelasList)
-                    DropdownMenuItem(value: k, child: Text(k)),
-                ],
-                onChanged: (v) => setState(() => kelas = v),
-              ),
-              const SizedBox(height: 10),
-              _mapelField(),
-              const SizedBox(height: 10),
-              Row(children: [
-                Expanded(
-                  child: Card2(
-                    onTap: _pickDate,
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Tanggal',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w700, fontSize: 12)),
-                          Text(fmtDateFull(tanggal),
-                              style: const TextStyle(
-                                  color: kMuted, fontSize: 11)),
-                        ]),
+            return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: kelas,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                        labelText: 'Kelas',
+                        prefixIcon: Icon(Icons.class_rounded, size: 18)),
+                    items: [
+                      for (final k in kelasList)
+                        DropdownMenuItem(value: k, child: Text(k)),
+                    ],
+                    onChanged: (v) => setState(() => kelas = v),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Card2(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Pertemuan',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w700, fontSize: 12)),
-                          Row(children: [
-                            IconButton(
-                              icon: const Icon(Icons.remove, size: 16),
-                              onPressed: pertemuan > 1
-                                  ? () => setState(() => pertemuan--)
-                                  : null,
-                            ),
-                            Text('$pertemuan'),
-                            IconButton(
-                              icon: const Icon(Icons.add, size: 16),
-                              onPressed: () => setState(() => pertemuan++),
-                            ),
-                          ]),
+                  const SizedBox(height: 10),
+                  _mapelField(),
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Expanded(
+                      child: Card2(
+                        onTap: _pickDate,
+                        child: Row(children: [
+                          const IconTile(Icons.event_rounded, size: 40),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('Tanggal',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 12)),
+                                  Text(fmtDateFull(tanggal),
+                                      style: const TextStyle(
+                                          color: kMuted, fontSize: 11)),
+                                ]),
+                          ),
                         ]),
-                  ),
-                ),
-              ]),
-              const SizedBox(height: 8),
-              if (inKelas.isEmpty)
-                const EmptyState('🧑‍🎓', 'Pilih kelas',
-                    sub: 'Daftar siswa akan muncul di sini.')
-              else
-                for (final s in inKelas)
-                  Card2(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(s.name,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 6),
-                          Wrap(spacing: 6, runSpacing: 6, children: [
-                            for (final st in statusAbsenList)
-                              ChoiceChip(
-                                label: Text(st),
-                                selected: status[s.nis] == st,
-                                showCheckmark: false,
-                                selectedColor: st == 'Hadir'
-                                    ? kGreen
-                                    : (st == 'Alpa' ? kRed : kPrimary),
-                                labelStyle: TextStyle(
-                                    fontSize: 11,
-                                    color: status[s.nis] == st
-                                        ? Colors.white
-                                        : kInk),
-                                onSelected: (_) =>
-                                    setState(() => status[s.nis] = st),
-                              ),
-                          ]),
-                        ]),
-                  ),
-            ]);
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Card2(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Pertemuan',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12)),
+                              Row(children: [
+                                IconButton(
+                                  icon: const Icon(Icons.remove, size: 16),
+                                  onPressed: pertemuan > 1
+                                      ? () => setState(() => pertemuan--)
+                                      : null,
+                                ),
+                                Text('$pertemuan'),
+                                IconButton(
+                                  icon: const Icon(Icons.add, size: 16),
+                                  onPressed: () => setState(() => pertemuan++),
+                                ),
+                              ]),
+                            ]),
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 8),
+                  if (inKelas.isEmpty)
+                    const EmptyState('🧑‍🎓', 'Pilih kelas',
+                        sub: 'Daftar siswa akan muncul di sini.')
+                  else ...[
+                    const SectionHead('Tandai kehadiran'),
+                    for (final s in inKelas)
+                      Card2(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(children: [
+                                const IconTile(Icons.person_rounded, size: 34),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(s.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13.5)),
+                                ),
+                              ]),
+                              const SizedBox(height: 8),
+                              Wrap(spacing: 6, runSpacing: 6, children: [
+                                for (final st in statusAbsenList)
+                                  _StatusChip(
+                                    st,
+                                    selected: status[s.nis] == st,
+                                    onTap: () =>
+                                        setState(() => status[s.nis] = st),
+                                  ),
+                              ]),
+                            ]),
+                      ),
+                  ],
+                ]);
           },
         ),
         const SizedBox(height: 8),
@@ -320,7 +484,9 @@ class _AbsenFormState extends State<AbsenForm> {
     return DropdownButtonFormField<String>(
       initialValue: options.contains(mapel) ? mapel : null,
       isExpanded: true,
-      decoration: const InputDecoration(labelText: 'Mata pelajaran'),
+      decoration: const InputDecoration(
+          labelText: 'Mata pelajaran',
+          prefixIcon: Icon(Icons.menu_book_outlined, size: 18)),
       items: [
         for (final m in options) DropdownMenuItem(value: m, child: Text(m)),
       ],

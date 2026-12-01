@@ -15,6 +15,20 @@ class PenggunaScreen extends StatefulWidget {
   State<PenggunaScreen> createState() => _PenggunaScreenState();
 }
 
+/// Warna + ikon Material per peran. Biar tiap peran langsung kebaca dari
+/// tile-nya (pola kartu Layanan pada desain Stitch).
+(Color, Color, IconData) _roleStyle(Role r) => switch (r) {
+      Role.siswa => (kSoft, kPrimary, Icons.school_rounded),
+      Role.guru => (kGreenBg, kGreen, Icons.person_rounded),
+      Role.admin => (kLavenderBg, kPrimary, Icons.admin_panel_settings_rounded),
+      Role.koperasi => (kYellowBg, kAmber, Icons.storefront_rounded),
+      Role.wali => (
+          kBlueBg,
+          const Color(0xFF2563EB),
+          Icons.family_restroom_rounded
+        ),
+    };
+
 class _PenggunaScreenState extends State<PenggunaScreen> {
   late int tab = widget.initialTab;
   String roleFilter = 'Semua';
@@ -23,7 +37,9 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
   Widget build(BuildContext c) => AppPage(
         'Manajemen',
         [
-          Chips(['Pengguna', 'Kelas & Siswa'], tab, (i) => setState(() => tab = i)),
+          _hero(),
+          Chips(const ['Pengguna', 'Kelas & Siswa'], tab,
+              (i) => setState(() => tab = i)),
           const SizedBox(height: 4),
           if (tab == 0) _pengguna(c) else _kelasSiswa(c),
         ],
@@ -36,132 +52,220 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
         }),
       );
 
+  /// Header navy gradien — pola yang sama dengan kartu hero di layar Layanan.
+  Widget _hero() => GCard(
+        padding: const EdgeInsets.all(18),
+        child: Row(children: [
+          Container(
+            width: 46,
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: .14),
+                borderRadius: BorderRadius.circular(14)),
+            child: const Icon(Icons.manage_accounts_rounded,
+                color: Colors.white, size: 24),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('MANAJEMEN AKUN',
+                  style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 10.5,
+                      letterSpacing: 1.2,
+                      fontWeight: FontWeight.w700)),
+              SizedBox(height: 4),
+              Text('Kelola akun & kelas',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      height: 1.25,
+                      fontWeight: FontWeight.w800)),
+              SizedBox(height: 4),
+              Text(
+                  'Buat akun guru/siswa, atur peran, wali kelas, dan kelas ajar.',
+                  style: TextStyle(
+                      color: Colors.white70, fontSize: 11.5, height: 1.4)),
+            ]),
+          ),
+        ]),
+      );
+
   // ---------------- Pengguna ----------------
   Widget _pengguna(BuildContext c) => Column(children: [
         Chips(
           ['Semua', ...Role.values.map(roleLabel)],
           ['Semua', ...Role.values.map(roleLabel)].indexOf(roleFilter),
-          (i) => setState(() =>
-              roleFilter = ['Semua', ...Role.values.map(roleLabel)][i]),
+          (i) => setState(
+              () => roleFilter = ['Semua', ...Role.values.map(roleLabel)][i]),
         ),
         const SizedBox(height: 4),
         StreamBuilder<List<AppUser>>(
           stream: FirebaseService.i.usersStream(),
           builder: (c, snap) {
             if (!snap.hasData) return const LoadingBox();
-            final list = (snap.data ?? [])
+            final all = snap.data ?? const <AppUser>[];
+            final list = all
                 .where((u) =>
                     roleFilter == 'Semua' || roleLabel(u.role) == roleFilter)
                 .toList();
-            if (list.isEmpty) {
-              return const EmptyState('👥', 'Belum ada pengguna');
-            }
+            final aktif = all.where((u) => u.active).length;
             return Column(children: [
-              for (final u in list) _userCard(c, u),
+              // Ringkasan cepat (pola kartu statistik Beranda).
+              Row(children: [
+                statTile(
+                    icon: Icons.groups_rounded,
+                    value: '${all.length}',
+                    label: 'Total akun'),
+                statTile(
+                    icon: Icons.check_circle_rounded,
+                    value: '$aktif',
+                    label: 'Aktif',
+                    bg: kGreenBg,
+                    fg: kGreen),
+                statTile(
+                    icon: Icons.pause_circle_outline_rounded,
+                    value: '${all.length - aktif}',
+                    label: 'Nonaktif',
+                    bg: kYellowBg,
+                    fg: kAmber),
+              ]),
+              const SizedBox(height: 8),
+              if (list.isEmpty)
+                const EmptyState('👥', 'Belum ada pengguna',
+                    sub:
+                        'Ubah filter peran atau buat akun baru lewat tombol +.')
+              else
+                for (final u in list) _userCard(c, u),
             ]);
           },
         ),
       ]);
 
-  Widget _userCard(BuildContext c, AppUser u) => Card2(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Emoji(roleEmoji(u.role), size: 44),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(u.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                    Text('${roleLabel(u.role)} · ${u.infoLine}',
-                        style: const TextStyle(color: kMuted, fontSize: 11)),
-                    Text(u.email,
-                        style: const TextStyle(color: kMuted, fontSize: 11)),
-                  ]),
-            ),
-            Switch(
-              value: u.active,
-              activeThumbColor: kPrimary,
-              onChanged: (v) async {
-                await FirebaseService.i.setUserActive(uid: u.uid, active: v);
-                if (c.mounted) {
-                  toast(c, v ? '${u.name} diaktifkan' : '${u.name} dinonaktifkan');
-                }
-              },
-            ),
-          ]),
-          if (u.role == Role.siswa || u.role == Role.guru)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Wrap(spacing: 6, runSpacing: 6, children: [
-                if (u.role == Role.siswa)
-                  ActionChip(
-                    label: Text(u.jabatan == null
-                        ? 'Tetapkan ketua'
-                        : u.jabatan!.label),
-                    onPressed: () => _jabatan(c, u),
-                  ),
-                if (u.role == Role.guru)
-                  ActionChip(
-                    label: Text(u.waliKelas == null
-                        ? 'Tetapkan wali kelas'
-                        : 'Wali kelas ${u.waliKelas}'),
-                    onPressed: () => _waliKelas(c, u),
-                  ),
-                if (u.role == Role.guru)
-                  ActionChip(
-                    label: Text(u.kelasAjar.isEmpty
-                        ? 'Kelas ajar: belum diatur'
-                        : 'Kelas ajar (${u.kelasAjar.length})'),
-                    onPressed: () => _kelasAjar(c, u),
-                  ),
+  Widget _userCard(BuildContext c, AppUser u) {
+    final (bg, fg, icon) = _roleStyle(u.role);
+    return Card2(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          IconTile(icon, size: 46, bg: bg, fg: fg),
+          const SizedBox(width: 12),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(
+                  child: Text(u.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 14)),
+                ),
+                const SizedBox(width: 8),
+                Pill(roleLabel(u.role), bg: bg, fg: fg),
               ]),
-            ),
+              const SizedBox(height: 3),
+              Text(u.infoLine,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: kMuted, fontSize: 11.5)),
+              Text(u.email,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: kMuted, fontSize: 11)),
+            ]),
+          ),
+          Switch(
+            value: u.active,
+            activeThumbColor: kPrimary,
+            onChanged: (v) async {
+              await FirebaseService.i.setUserActive(uid: u.uid, active: v);
+              if (c.mounted) {
+                toast(
+                    c, v ? '${u.name} diaktifkan' : '${u.name} dinonaktifkan');
+              }
+            },
+          ),
         ]),
-      );
+        if (u.role == Role.siswa || u.role == Role.guru) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Container(height: 1, color: kLine),
+          ),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            if (u.role == Role.siswa)
+              _AksiChip(
+                Icons.military_tech_rounded,
+                u.jabatan == null ? 'Tetapkan ketua' : u.jabatan!.label,
+                () => _jabatan(c, u),
+                aktif: u.jabatan != null,
+              ),
+            if (u.role == Role.guru)
+              _AksiChip(
+                Icons.supervisor_account_rounded,
+                u.waliKelas == null
+                    ? 'Tetapkan wali kelas'
+                    : 'Wali kelas ${u.waliKelas}',
+                () => _waliKelas(c, u),
+                aktif: u.waliKelas != null,
+              ),
+            if (u.role == Role.guru)
+              _AksiChip(
+                Icons.menu_book_rounded,
+                u.kelasAjar.isEmpty
+                    ? 'Kelas ajar: belum diatur'
+                    : 'Kelas ajar (${u.kelasAjar.length})',
+                () => _kelasAjar(c, u),
+                aktif: u.kelasAjar.isNotEmpty,
+              ),
+          ]),
+        ],
+      ]),
+    );
+  }
 
   Future<void> _jabatan(BuildContext c, AppUser u) async {
     String? nama = u.jabatan?.nama;
     await showModalBottomSheet(
       context: c,
+      showDragHandle: true,
       builder: (sheet) => Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         child: StatefulBuilder(
           builder: (sheet, setSheet) => Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Jabatan untuk ${u.name}',
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final o in organisasiList)
-                  ChoiceChip(
-                    label: Text(o),
-                    selected: nama == o,
-                    showCheckmark: false,
-                    selectedColor: kPrimary,
-                    labelStyle:
-                        TextStyle(color: nama == o ? Colors.white : kInk),
-                    onSelected: (_) => setSheet(() => nama = o),
-                  ),
-              ]),
-              const SizedBox(height: 10),
-              Btn('Simpan', () async {
-                if (nama == null) return;
-                await FirebaseService.i.setJabatan(
-                  uid: u.uid,
-                  studentName: u.name,
-                  jabatan: Jabatan(
-                      nama == 'OSIS' ? 'osis' : 'ekskul', nama!),
-                );
-                if (sheet.mounted) Navigator.pop(sheet);
-              }),
+              _sheetHead(Icons.military_tech_rounded, 'Jabatan untuk ${u.name}',
+                  'Pilih satu organisasi — ketua OSIS atau ketua ekskul.'),
+              const SizedBox(height: 12),
+              if (organisasiList.isEmpty)
+                const Text('Belum ada organisasi.',
+                    style: TextStyle(color: kMuted, fontSize: 12))
+              else
+                Chips(
+                  organisasiList,
+                  organisasiList.indexOf(nama ?? ''),
+                  (i) => setSheet(() => nama = organisasiList[i]),
+                ),
+              const SizedBox(height: 12),
+              Btn(
+                  'Simpan',
+                  nama == null
+                      ? null
+                      : () async {
+                          await FirebaseService.i.setJabatan(
+                            uid: u.uid,
+                            studentName: u.name,
+                            jabatan: Jabatan(
+                                nama == 'OSIS' ? 'osis' : 'ekskul', nama!),
+                          );
+                          if (sheet.mounted) Navigator.pop(sheet);
+                        }),
               Btn('Cabut jabatan', () async {
-                await FirebaseService.i.setJabatan(
-                    uid: u.uid, studentName: u.name, jabatan: null);
+                await FirebaseService.i
+                    .setJabatan(uid: u.uid, studentName: u.name, jabatan: null);
                 if (sheet.mounted) Navigator.pop(sheet);
               }, outlined: true),
             ],
@@ -180,41 +284,26 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
     await showModalBottomSheet(
       context: c,
       isScrollControlled: true,
+      showDragHandle: true,
       builder: (sheet) => StatefulBuilder(
         builder: (sheet, setSheet) => Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Kelas yang diajar ${u.name}',
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 4),
-              const Text(
-                'Guru hanya bisa menginput nilai, absen, dan catatan untuk kelas yang dicentang.',
-                style: TextStyle(color: kMuted, fontSize: 12),
-              ),
-              const SizedBox(height: 10),
-              if (classes.isEmpty)
-                const Text('Belum ada kelas. Tambahkan dulu di tab Kelas & Siswa.',
-                    style: TextStyle(color: kMuted, fontSize: 12))
-              else
-                Wrap(spacing: 6, runSpacing: 6, children: [
-                  for (final k in classes)
-                    FilterChip(
-                      label: Text(k.nama, style: const TextStyle(fontSize: 11)),
-                      selected: dipilih.contains(k.nama),
-                      onSelected: (v) => setSheet(() {
-                        if (v) {
-                          dipilih.add(k.nama);
-                        } else {
-                          dipilih.remove(k.nama);
-                        }
-                      }),
-                    ),
-                ]),
+              _sheetHead(Icons.menu_book_rounded, 'Kelas yang diajar ${u.name}',
+                  'Guru hanya bisa menginput nilai, absen, dan catatan untuk kelas yang dicentang.'),
               const SizedBox(height: 12),
+              _PilihChips(
+                [for (final k in classes) k.nama],
+                dipilih,
+                (nama, on) => setSheet(
+                    () => on ? dipilih.add(nama) : dipilih.remove(nama)),
+                emptyText:
+                    'Belum ada kelas. Tambahkan dulu di tab Kelas & Siswa.',
+              ),
+              const SizedBox(height: 16),
               Btn('Simpan kelas ajar', () async {
                 await FirebaseService.i.setKelasAjar(
                     uid: u.uid, kelasAjar: dipilih.toList()..sort());
@@ -233,33 +322,40 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
     if (!c.mounted) return;
     await showModalBottomSheet(
       context: c,
+      isScrollControlled: true,
+      showDragHandle: true,
       builder: (sheet) => Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Wali kelas untuk ${u.name}',
-                style:
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            _sheetHead(Icons.supervisor_account_rounded,
+                'Wali kelas untuk ${u.name}', 'Pilih kelas yang diwalikan.'),
             const SizedBox(height: 8),
-            for (final k in classes)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Emoji('🏫', size: 40),
-                title: Text(k.nama),
-                subtitle: Text(k.waliKelasName.isEmpty
-                    ? 'Belum ada wali kelas'
-                    : k.waliKelasName),
-                trailing: u.waliKelas == k.nama
-                    ? const Icon(Icons.check_circle, color: kGreen)
-                    : null,
-                onTap: () async {
-                  await FirebaseService.i.setWaliKelas(
-                      guruUid: u.uid, guruName: u.name, kelas: k.nama);
-                  if (sheet.mounted) Navigator.pop(sheet);
-                },
-              ),
+            if (classes.isEmpty)
+              const Text('Belum ada kelas.',
+                  style: TextStyle(color: kMuted, fontSize: 12))
+            else
+              for (final k in classes)
+                tileCard(
+                  icon: Icons.school_rounded,
+                  title: k.nama,
+                  sub: k.waliKelasName.isEmpty
+                      ? 'Belum ada wali kelas'
+                      : k.waliKelasName,
+                  bg: u.waliKelas == k.nama ? kGreenBg : kSoft,
+                  fg: u.waliKelas == k.nama ? kGreen : kPrimary,
+                  trailing: u.waliKelas == k.nama
+                      ? const Icon(Icons.check_circle_rounded, color: kGreen)
+                      : null,
+                  onTap: () async {
+                    await FirebaseService.i.setWaliKelas(
+                        guruUid: u.uid, guruName: u.name, kelas: k.nama);
+                    if (sheet.mounted) Navigator.pop(sheet);
+                  },
+                ),
+            const SizedBox(height: 4),
             Btn('Cabut status wali kelas', () async {
               await FirebaseService.i
                   .setWaliKelas(guruUid: u.uid, guruName: u.name, kelas: null);
@@ -281,20 +377,46 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Kelas',
-                        style: TextStyle(fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 4),
+                    Row(children: [
+                      const IconTile(Icons.groups_rounded,
+                          size: 40, bg: kSoft, fg: kPrimary),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Text('Kelas',
+                            style: TextStyle(
+                                fontWeight: FontWeight.w800, fontSize: 14)),
+                      ),
+                      Pill('${classes.length}', bg: kSoft, fg: kPrimary),
+                    ]),
+                    const SizedBox(height: 12),
                     if (classes.isEmpty)
                       const Text('Belum ada kelas',
                           style: TextStyle(color: kMuted, fontSize: 12))
                     else
                       for (final k in classes)
-                        kv(k.nama,
-                            k.waliKelasName.isEmpty ? 'tanpa wali' : k.waliKelasName),
-                    const SizedBox(height: 4),
-                    TextButton(
-                        onPressed: () => _tambahKelas(c),
-                        child: const Text('+ Tambah kelas')),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Row(children: [
+                            const Icon(Icons.class_rounded,
+                                size: 16, color: kMuted),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(k.nama,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12.5)),
+                            ),
+                            Text(
+                                k.waliKelasName.isEmpty
+                                    ? 'tanpa wali'
+                                    : k.waliKelasName,
+                                style: const TextStyle(
+                                    color: kMuted, fontSize: 11.5)),
+                          ]),
+                        ),
+                    const SizedBox(height: 2),
+                    _AksiChip(Icons.add_rounded, 'Tambah kelas',
+                        () => _tambahKelas(c)),
                   ]),
             );
           },
@@ -313,23 +435,27 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
               for (final s in students)
                 Card2(
                   child: Row(children: [
-                    const Emoji('🧑‍🎓', size: 40),
-                    const SizedBox(width: 10),
+                    const IconTile(Icons.school_rounded,
+                        size: 40, bg: kSoft, fg: kPrimary),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(s.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                    fontWeight: FontWeight.w600)),
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5)),
                             Text('${s.kelas} · NIS ${s.nis}',
                                 style: const TextStyle(
                                     color: kMuted, fontSize: 11)),
                           ]),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.delete_outline,
-                          size: 18, color: kMuted),
+                      icon: const Icon(Icons.delete_outline_rounded,
+                          size: 18, color: kRed),
                       onPressed: () async {
                         await FirebaseService.i.deleteStudent(s.nis);
                         if (c.mounted) toast(c, 'Siswa dihapus');
@@ -348,9 +474,7 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
       context: c,
       builder: (c) => AlertDialog(
         title: const Text('Tambah kelas'),
-        content: TextField(
-            controller: ctrl,
-            decoration: const InputDecoration(hintText: 'Contoh: VII A')),
+        content: Field('Nama kelas', controller: ctrl, hint: 'Contoh: VII A'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(c), child: const Text('Batal')),
@@ -368,6 +492,114 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
     ));
     if (c.mounted) toast(c, 'Kelas $nama ditambahkan');
   }
+}
+
+/// Judul kecil di dalam bottom sheet: tile ikon + judul + keterangan.
+Widget _sheetHead(IconData icon, String title, String sub) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        IconTile(icon, size: 40, bg: kSoft, fg: kPrimary),
+        const SizedBox(width: 12),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title,
+                style:
+                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 2),
+            Text(sub,
+                style: const TextStyle(
+                    color: kMuted, fontSize: 11.5, height: 1.4)),
+          ]),
+        ),
+      ],
+    );
+
+/// Chip aksi kecil di dalam kartu pengguna (Tetapkan ketua / wali kelas /
+/// kelas ajar). Bukan tombol besar — biar kartunya tetap ringkas.
+class _AksiChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool aktif;
+  const _AksiChip(this.icon, this.label, this.onTap, {this.aktif = false});
+
+  @override
+  Widget build(BuildContext c) => Material(
+        color: aktif ? kSoft : kSurface,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(kRPill),
+            side: BorderSide(
+                color: aktif ? kPrimary.withValues(alpha: .35) : kLine,
+                width: 1.2)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(kRPill),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 14, color: aktif ? kPrimary : kMuted),
+              const SizedBox(width: 6),
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: aktif ? kPrimary : kInk)),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Deretan chip pilih-banyak bergaya pill navy (kelas ajar, mapel).
+class _PilihChips extends StatelessWidget {
+  final List<String> items;
+  final Set<String> selected;
+  final void Function(String nama, bool on) onToggle;
+  final String emptyText;
+  const _PilihChips(this.items, this.selected, this.onToggle,
+      {this.emptyText = 'Belum ada pilihan'});
+
+  @override
+  Widget build(BuildContext c) => items.isEmpty
+      ? Text(emptyText, style: const TextStyle(color: kMuted, fontSize: 12))
+      : Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final s in items)
+            _PilihChip(s, selected.contains(s), (on) => onToggle(s, on)),
+        ]);
+}
+
+class _PilihChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final ValueChanged<bool> onSelected;
+  const _PilihChip(this.label, this.selected, this.onSelected);
+
+  @override
+  Widget build(BuildContext c) => Material(
+        color: selected ? kPrimary : kSurface,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(kRPill),
+            side: BorderSide(color: selected ? kPrimary : kLine, width: 1.2)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(kRPill),
+          onTap: () => onSelected(!selected),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (selected) ...[
+                const Icon(Icons.check_rounded, size: 14, color: Colors.white),
+                const SizedBox(width: 5),
+              ],
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: selected ? Colors.white : kMuted)),
+            ]),
+          ),
+        ),
+      );
 }
 
 /// Form pembuatan akun oleh admin (PRD F12).
@@ -393,75 +625,79 @@ class _AkunFormState extends State<AkunForm> {
 
   @override
   Widget build(BuildContext c) => AppPage('Buat akun', [
-        const Text(
-          'Akun siswa, guru, admin, dan koperasi dibuat oleh admin. Wali murid mendaftar sendiri.',
-          style: TextStyle(color: kMuted, fontSize: 12),
+        const Card2(
+          color: kLavenderBg,
+          border: kLine,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.info_outline_rounded, size: 16, color: kMuted),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Akun siswa, guru, admin, dan koperasi dibuat oleh admin. Wali murid mendaftar sendiri.',
+                style: TextStyle(color: kMuted, fontSize: 11.5, height: 1.45),
+              ),
+            ),
+          ]),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
+        const SectionHead('Peran akun'),
         Chips(
-          [Role.siswa, Role.guru, Role.admin, Role.koperasi].map(roleLabel).toList(),
+          [Role.siswa, Role.guru, Role.admin, Role.koperasi]
+              .map(roleLabel)
+              .toList(),
           [Role.siswa, Role.guru, Role.admin, Role.koperasi].indexOf(role),
           (i) => setState(() =>
               role = [Role.siswa, Role.guru, Role.admin, Role.koperasi][i]),
         ),
+        const SizedBox(height: 8),
+        const SectionHead('Data akun'),
         Field('Nama lengkap', controller: name),
         Field('Email', controller: email),
         Field('Password awal', controller: pass),
         Field('Nomor HP (opsional)', controller: phone),
         if (role == Role.siswa) ...[
           Field('NIS', controller: nis),
-          _kelasDropdown(c, 'Kelas siswa', kelas,
-              (v) => setState(() => kelas = v)),
+          _kelasDropdown(
+              c, 'Kelas siswa', kelas, (v) => setState(() => kelas = v)),
         ],
         if (role == Role.guru) ...[
           Field('NIP (opsional)', controller: nip),
           const SizedBox(height: 4),
-          const Text('Mapel yang diampu',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-          const SizedBox(height: 6),
-          Wrap(spacing: 6, runSpacing: 6, children: [
+          const SectionHead('Mapel yang diampu'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
             for (final m in mapelList)
-              FilterChip(
-                label: Text(m, style: const TextStyle(fontSize: 11)),
-                selected: mapel.contains(m),
-                onSelected: (v) => setState(() {
-                  if (v) {
-                    mapel.add(m);
-                  } else {
-                    mapel.remove(m);
-                  }
-                }),
-              ),
+              _PilihChip(
+                  m,
+                  mapel.contains(m),
+                  (on) => setState(() {
+                        if (on) {
+                          mapel.add(m);
+                        } else {
+                          mapel.remove(m);
+                        }
+                      })),
           ]),
-          const SizedBox(height: 10),
-          const Text('Kelas yang diajar',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-          const SizedBox(height: 6),
+          const SizedBox(height: 12),
+          const SectionHead('Kelas yang diajar'),
           StreamBuilder<List<SchoolClass>>(
             stream: FirebaseService.i.classesStream(),
             builder: (c, snap) {
               final classes = snap.data ?? const <SchoolClass>[];
-              if (classes.isEmpty) {
-                return const Text('Belum ada kelas',
-                    style: TextStyle(color: kMuted, fontSize: 12));
-              }
-              return Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final k in classes)
-                  FilterChip(
-                    label: Text(k.nama, style: const TextStyle(fontSize: 11)),
-                    selected: kelasAjar.contains(k.nama),
-                    onSelected: (v) => setState(() {
-                      if (v) {
-                        kelasAjar.add(k.nama);
-                      } else {
-                        kelasAjar.remove(k.nama);
-                      }
-                    }),
-                  ),
-              ]);
+              return _PilihChips(
+                [for (final k in classes) k.nama],
+                kelasAjar,
+                (nama, on) => setState(() {
+                  if (on) {
+                    kelasAjar.add(nama);
+                  } else {
+                    kelasAjar.remove(nama);
+                  }
+                }),
+                emptyText: 'Belum ada kelas',
+              );
             },
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           _kelasDropdown(c, 'Jadikan wali kelas (opsional)', waliKelas,
               (v) => setState(() => waliKelas = v)),
         ],
@@ -518,7 +754,8 @@ class _AkunFormState extends State<AkunForm> {
       toast(context, 'Akun ${name.text.trim()} dibuat');
     } catch (e) {
       if (mounted) {
-        toast(context,
+        toast(
+            context,
             e.toString().contains('email-already-in-use')
                 ? 'Email sudah terdaftar'
                 : 'Gagal: $e');

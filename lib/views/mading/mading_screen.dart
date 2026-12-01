@@ -15,6 +15,9 @@ import 'package:sekolahku/models/academic.dart';
 /// Mading & pengumuman (PRD F1).
 ///
 /// Alur: buat → (selain admin) Menunggu Persetujuan → admin Terbit/Ditolak.
+/// Tampilan mengikuti design system Stitch SekolahKu: kartu putih dengan
+/// badge ikon di kiri judul, foto (kalau ada), isi ringkas, lalu baris chip
+/// kategori + target + status.
 class MadingScreen extends StatefulWidget {
   const MadingScreen({super.key});
   @override
@@ -34,16 +37,30 @@ class _MadingScreenState extends State<MadingScreen> {
             : null,
         children: [
           Chips(
-            ['Semua', ...kategoriMadingList],
-            ['Semua', ...kategoriMadingList].indexOf(cat),
-            (i) => setState(() => cat = ['Semua', ...kategoriMadingList][i]),
+            const ['Semua', ...kategoriMadingList],
+            const ['Semua', ...kategoriMadingList].indexOf(cat),
+            (i) => setState(
+                () => cat = const ['Semua', ...kategoriMadingList][i]),
           ),
+          // Saklar antrean — cuma buat admin & guru/wali kelas.
           if (Session.isAdmin || Session.isGuru)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+            Card2(
+              padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
               child: Row(children: [
-                const Text('Antrean persetujuan',
-                    style: TextStyle(fontSize: 12, color: kMuted)),
+                const IconTile(Icons.inbox_rounded, size: 38),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Antrean persetujuan',
+                            style: TextStyle(
+                                fontWeight: FontWeight.w700, fontSize: 13)),
+                        SizedBox(height: 2),
+                        Text('Lihat posting yang menunggu di-acc',
+                            style: TextStyle(color: kMuted, fontSize: 11)),
+                      ]),
+                ),
                 Switch(
                   value: antrean,
                   activeThumbColor: kPrimary,
@@ -82,90 +99,110 @@ class _MadingScreenState extends State<MadingScreen> {
         ],
       );
 
-  Widget _card(BuildContext c, Mading m) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Material(
-          color: kSurface,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(kRCard),
-              side: const BorderSide(color: kLine)),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => go(c, MadingDetail(mading: m)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if ((m.imageUrl ?? '').isNotEmpty)
-                Stack(children: [
-                  FotoBox(m.imageUrl,
-                      width: double.infinity,
-                      height: 132,
-                      radius: 0,
-                      fallback: Icons.campaign_outlined),
-                  Positioned(
-                    top: 10,
-                    left: 10,
-                    child: Pill(m.cat,
-                        bg: kSurface.withValues(alpha: .92), fg: kPrimary),
-                  ),
-                  if (m.pinned)
-                    const Positioned(
-                      top: 10,
-                      right: 10,
-                      child: Pill('Penting', bg: kAmberBg, fg: kAmber),
-                    ),
-                ]),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if ((m.imageUrl ?? '').isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Row(children: [
-                            Pill(m.cat),
-                            const Spacer(),
-                            if (m.pinned)
-                              const Pill('Penting', bg: kAmberBg, fg: kAmber),
-                          ]),
-                        ),
-                      Text(m.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
-                              height: 1.3)),
-                      const SizedBox(height: 4),
-                      Text(m.body,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              color: kMuted, fontSize: 11.5, height: 1.45)),
-                      const SizedBox(height: 8),
-                      Row(children: [
-                        const Icon(Icons.person_outline_rounded,
-                            size: 13, color: kMuted),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text('${m.by} · ${fmtRelative(m.createdAt)}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  color: kMuted, fontSize: 10.5)),
-                        ),
-                        if (m.attachmentUrl != null)
-                          const Icon(Icons.attach_file_rounded,
-                              size: 14, color: kMuted),
-                        const SizedBox(width: 6),
-                        Pill.status(m.status),
+  /// Kartu mading gaya Stitch: badge ikon di kiri judul, foto (kalau ada),
+  /// isi ringkas, baris bawah chip kategori + target + status.
+  Widget _card(BuildContext c, Mading m) {
+    final hasImg = (m.imageUrl ?? '').isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: kSurface,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(kRCard),
+            side: const BorderSide(color: kLine)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => go(c, MadingDetail(mading: m)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            // Header: badge ikon + judul + meta, tombol semat di kanan atas.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Emoji(m.emoji, size: 46),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(m.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                                height: 1.3)),
+                        const SizedBox(height: 3),
+                        Text('${m.by} · ${fmtRelative(m.createdAt)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: kMuted, fontSize: 11)),
                       ]),
-                    ]),
+                ),
+                if (m.pinned) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    width: 34,
+                    height: 34,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                        color: kYellowBg,
+                        borderRadius: BorderRadius.circular(11)),
+                    child: const Icon(Icons.push_pin_rounded,
+                        size: 17, color: kAmber),
+                  ),
+                ],
+              ]),
+            ),
+            if (hasImg)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: FotoBox(m.imageUrl,
+                    width: double.infinity,
+                    height: 148,
+                    radius: 12,
+                    fallback: Icons.campaign_outlined),
               ),
-            ]),
-          ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(m.body,
+                        maxLines: hasImg ? 2 : 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: kMuted, fontSize: 12, height: 1.45)),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      Pill(m.cat, bg: kSoft, fg: kPrimary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(_targetLabel(m),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: kMuted, fontSize: 11)),
+                      ),
+                      if ((m.attachmentUrl ?? '').isNotEmpty) ...[
+                        const Icon(Icons.attach_file_rounded,
+                            size: 14, color: kMuted),
+                        const SizedBox(width: 6),
+                      ],
+                      Pill.status(m.status),
+                    ]),
+                  ]),
+            ),
+          ]),
         ),
-      );
+      ),
+    );
+  }
 }
+
+/// Label target pembaca yang ringkas: "Semua" atau "Kelas VII A".
+String _targetLabel(Mading m) =>
+    (m.targetType == 'Semua' || m.targetValue.isEmpty)
+        ? 'Semua'
+        : '${m.targetType} ${m.targetValue}';
 
 class MadingDetail extends StatelessWidget {
   final Mading mading;
@@ -175,39 +212,55 @@ class MadingDetail extends StatelessWidget {
   Widget build(BuildContext c) => AppPage('Detail posting', [
         Card2(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Emoji(mading.emoji, size: 46),
-              const SizedBox(width: 10),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Emoji(mading.emoji, size: 48),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(mading.title,
                           style: const TextStyle(
-                              fontWeight: FontWeight.w700, fontSize: 16)),
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15.5,
+                              height: 1.3)),
+                      const SizedBox(height: 3),
                       Text('${mading.by} · ${fmtDateTime(mading.createdAt)}',
-                          style:
-                              const TextStyle(color: kMuted, fontSize: 11)),
+                          style: const TextStyle(color: kMuted, fontSize: 11)),
                     ]),
               ),
+              const SizedBox(width: 8),
               Pill.status(mading.status),
             ]),
-            if (mading.imageUrl != null) ...[
+            const SizedBox(height: 12),
+            Row(children: [
+              Pill(mading.cat, bg: kSoft, fg: kPrimary),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Pill('Target: ${_targetLabel(mading)}',
+                    bg: kField, fg: kMuted),
+              ),
+            ]),
+            if ((mading.imageUrl ?? '').isNotEmpty) ...[
               const SizedBox(height: 12),
               FotoBox(mading.imageUrl,
-                  height: 190, width: double.infinity, radius: 14),
+                  height: 200,
+                  width: double.infinity,
+                  radius: 14,
+                  fallback: Icons.campaign_outlined),
             ],
             const SizedBox(height: 12),
-            Text(mading.body, style: const TextStyle(height: 1.5)),
-            if (mading.attachmentUrl != null) ...[
-              const SizedBox(height: 10),
+            Text(mading.body,
+                style: const TextStyle(height: 1.55, fontSize: 13.5)),
+            if ((mading.attachmentUrl ?? '').isNotEmpty) ...[
+              const SizedBox(height: 12),
               Card2(
                 padding: const EdgeInsets.all(12),
                 onTap: () => launchUrl(Uri.parse(mading.attachmentUrl!),
                     mode: LaunchMode.externalApplication),
                 child: Row(children: [
-                  const Emoji('📎', size: 34),
-                  const SizedBox(width: 10),
+                  const IconTile(Icons.attach_file_rounded, size: 44),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -216,25 +269,18 @@ class MadingDetail extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                  fontWeight: FontWeight.w600)),
+                                  fontWeight: FontWeight.w700, fontSize: 13)),
+                          const SizedBox(height: 2),
                           const Text('Ketuk untuk membuka lampiran',
-                              style:
-                                  TextStyle(color: kMuted, fontSize: 11)),
+                              style: TextStyle(color: kMuted, fontSize: 11)),
                         ]),
                   ),
                   const Icon(Icons.open_in_new, size: 18, color: kMuted),
                 ]),
               ),
             ],
-            const SizedBox(height: 10),
-            Row(children: [
-              Pill(mading.cat),
-              const SizedBox(width: 6),
-              Pill('Target: ${mading.targetType == 'Semua' ? 'Semua' : '${mading.targetType} ${mading.targetValue}'}',
-                  bg: kBg, fg: kMuted),
-            ]),
-            if (mading.rejectReason != null) ...[
-              const SizedBox(height: 10),
+            if ((mading.rejectReason ?? '').isNotEmpty) ...[
+              const SizedBox(height: 12),
               Text('Alasan penolakan: ${mading.rejectReason}',
                   style: const TextStyle(color: kRed, fontSize: 12)),
             ],
@@ -316,46 +362,53 @@ class _MadingFormState extends State<MadingForm> {
   bool uploadingFile = false;
   bool busy = false;
 
-  static const _emojis = ['📌', '📣', '📚', '🏆', '📅', '⚠️', '🎉'];
+  // Pilihan ikon posting. Nilainya tetap emoji (disimpan apa adanya di
+  // Firestore), tapi ditampilkan sebagai ikon garis Material lewat
+  // `iconForEmoji` — biar nggak ada emoji mentah di UI.
+  static const _emojis = ['📌', '📣', '📚', '🏆', '📅', '⚠️', '📝'];
 
   @override
   Widget build(BuildContext c) => AppPage('Buat posting', [
-        Field('Judul', controller: title),
-        Field('Isi pengumuman', controller: body, maxLines: 6),
-        const SizedBox(height: 4),
-        const Text('Kategori',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-        const SizedBox(height: 6),
+        Card2(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Field('Judul', controller: title),
+                Field('Isi pengumuman', controller: body, maxLines: 6),
+              ]),
+        ),
+        _secTitle('Kategori'),
         Chips(kategoriMadingList, kategoriMadingList.indexOf(cat),
             (i) => setState(() => cat = kategoriMadingList[i])),
-        const SizedBox(height: 6),
-        const Text('Ikon',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-        const SizedBox(height: 6),
-        Wrap(spacing: 6, children: [
+        const SizedBox(height: 16),
+        _secTitle('Ikon'),
+        Wrap(spacing: 8, runSpacing: 8, children: [
           for (final e in _emojis)
             GestureDetector(
               onTap: () => setState(() => emoji = e),
               child: Container(
-                padding: const EdgeInsets.all(8),
+                width: 46,
+                height: 46,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
-                    color: emoji == e ? kSoft : Colors.white,
-                    borderRadius: BorderRadius.circular(12),
+                    color: emoji == e ? kPrimary : kSurface,
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                        color: emoji == e ? kPrimary : const Color(0xFFE6E3F5))),
-                child: Text(e, style: const TextStyle(fontSize: 18)),
+                        color: emoji == e ? kPrimary : kLine, width: 1.2)),
+                child: Icon(iconForEmoji(e) ?? Icons.circle_outlined,
+                    size: 22, color: emoji == e ? Colors.white : kPrimary),
               ),
             ),
         ]),
-        const SizedBox(height: 12),
-        const Text('Target pembaca',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-        const SizedBox(height: 6),
-        Chips(['Semua', 'Kelas', 'Role'], ['Semua', 'Kelas', 'Role'].indexOf(targetType),
+        const SizedBox(height: 16),
+        _secTitle('Target pembaca'),
+        Chips(const ['Semua', 'Kelas', 'Role'],
+            const ['Semua', 'Kelas', 'Role'].indexOf(targetType),
             (i) => setState(() {
                   targetType = ['Semua', 'Kelas', 'Role'][i];
                   targetValue = null;
                 })),
+        const SizedBox(height: 10),
         if (targetType == 'Kelas')
           StreamBuilder<List<SchoolClass>>(
             stream: FirebaseService.i.classesStream(),
@@ -363,6 +416,7 @@ class _MadingFormState extends State<MadingForm> {
               final items = (snap.data ?? []).map((e) => e.nama).toList();
               return DropdownButtonFormField<String>(
                 initialValue: targetValue,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Pilih kelas'),
                 items: [
                   for (final k in items)
@@ -375,6 +429,7 @@ class _MadingFormState extends State<MadingForm> {
         if (targetType == 'Role')
           DropdownButtonFormField<String>(
             initialValue: targetValue,
+            isExpanded: true,
             decoration: const InputDecoration(labelText: 'Pilih role'),
             items: [
               for (final r in [Role.siswa, Role.guru, Role.wali])
@@ -382,18 +437,14 @@ class _MadingFormState extends State<MadingForm> {
             ],
             onChanged: (v) => setState(() => targetValue = v),
           ),
-        const SizedBox(height: 10),
-        const Text('Gambar (opsional)',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-        const SizedBox(height: 6),
+        const SizedBox(height: 16),
+        _secTitle('Gambar (opsional)'),
         PhotoPicker(
           folder: 'mading',
           onChanged: (url) => setState(() => imageUrl = url),
         ),
-        const SizedBox(height: 12),
-        const Text('Lampiran file (opsional · maks 5 MB)',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-        const SizedBox(height: 6),
+        const SizedBox(height: 16),
+        _secTitle('Lampiran file (opsional · maks 5 MB)'),
         if (uploadingFile)
           const Card2(
             padding: EdgeInsets.all(12),
@@ -403,15 +454,15 @@ class _MadingFormState extends State<MadingForm> {
                   height: 20,
                   child: CircularProgressIndicator(strokeWidth: 2)),
               SizedBox(width: 12),
-              Text('Mengunggah lampiran…'),
+              Text('Mengunggah lampiran...'),
             ]),
           )
         else if (attachmentUrl != null)
           Card2(
             padding: const EdgeInsets.all(12),
             child: Row(children: [
-              const Emoji('📎', size: 34),
-              const SizedBox(width: 10),
+              const IconTile(Icons.attach_file_rounded, size: 44),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -419,15 +470,15 @@ class _MadingFormState extends State<MadingForm> {
                       Text(attachmentName ?? 'Lampiran',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style:
-                              const TextStyle(fontWeight: FontWeight.w600)),
-                      Text('Terlampir',
-                          style:
-                              const TextStyle(color: kMuted, fontSize: 11)),
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700, fontSize: 13)),
+                      const SizedBox(height: 2),
+                      const Text('Terlampir',
+                          style: TextStyle(color: kMuted, fontSize: 11)),
                     ]),
               ),
               IconButton(
-                icon: const Icon(Icons.delete_outline, size: 20),
+                icon: const Icon(Icons.delete_outline, size: 20, color: kMuted),
                 onPressed: () => setState(() {
                   attachmentUrl = null;
                   attachmentName = null;
@@ -436,25 +487,46 @@ class _MadingFormState extends State<MadingForm> {
             ]),
           )
         else
-          OutlinedButton.icon(
-            onPressed: _pickLampiran,
-            icon: const Icon(Icons.attach_file),
-            label: const Text('Tambah lampiran (PDF/dokumen)'),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _pickLampiran,
+              icon: const Icon(Icons.attach_file_rounded, size: 18),
+              label: const Text('Tambah lampiran (PDF/dokumen)'),
+            ),
           ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         Card2(
           color: kYellowBg,
-          child: Text(
-            Session.isAdmin
-                ? 'Posting admin langsung terbit dan mengirim notifikasi.'
-                : 'Posting Anda akan masuk antrean persetujuan admin sebelum terbit.',
-            style: const TextStyle(fontSize: 12, color: kAmber),
-          ),
+          child: Row(children: [
+            const Icon(Icons.info_outline_rounded, size: 18, color: kAmber),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                Session.isAdmin
+                    ? 'Posting admin langsung terbit dan mengirim notifikasi.'
+                    : 'Posting Anda akan masuk antrean persetujuan admin sebelum terbit.',
+                style: const TextStyle(fontSize: 12, color: kAmber),
+              ),
+            ),
+          ]),
         ),
         Btn(busy ? 'Menyimpan...' : 'Kirim posting', busy ? null : _submit),
       ]);
 
+  /// Judul bagian form (Kategori, Ikon, Gambar, Lampiran, dst.).
+  Widget _secTitle(String t) => Padding(
+        padding: const EdgeInsets.only(top: 2, bottom: 8),
+        child: Text(t,
+            style:
+                const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+      );
+
   /// Unggah lampiran (PDF/dokumen) ke storage — PRD F1 & §10 (maks 5 MB).
+  ///
+  /// `FirebaseService.uploadImage` meneruskan ke `StorageService`
+  /// (Supabase bucket `foto`) dan hasilnya (URL publik) disimpan ke
+  /// `attachmentUrl` → ikut tersimpan ke Firestore saat `_submit`.
   Future<void> _pickLampiran() async {
     final files = await FilePicker.pickFiles();
     if (files.isEmpty) return;

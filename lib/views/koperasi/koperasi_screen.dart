@@ -12,6 +12,8 @@ import 'package:sekolahku/models/role.dart';
 /// Koperasi (PRD F7 & F8).
 ///
 /// Pembeli: siswa, guru, wali kelas. Pengelola: role koperasi (dan admin).
+/// Tampilan mengikuti bahasa desain Stitch SekolahKu: latar kBg, kartu kSurface
+/// bergaris kLine, aksen navy kPrimary, ikon garis Material (bukan emoji mentah).
 class KoperasiScreen extends StatefulWidget {
   final int initialTab;
   const KoperasiScreen({super.key, this.initialTab = 0});
@@ -23,6 +25,13 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
   late int tab = widget.initialTab;
   String _kategori = 'Semua';
   final Map<String, int> cart = {};
+
+  /// Opsi ikon kategori produk di form.
+  /// Nilainya tetap emoji supaya cocok dengan `iconForEmoji(...)` & data lama,
+  /// tapi di UI ditampilkan sebagai ikon Material — tak ada emoji mentah.
+  static const List<String> _ikonProduk = [
+    '🍱', '🍚', '🥪', '🧃', '💧', '📓', '✏️', '🍙',
+  ];
 
   bool get _isStaff => Session.isKoperasi || Session.isAdmin;
 
@@ -66,24 +75,39 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
             Chips(cats.toList(), cats.toList().indexOf(_kategori),
                 (i) => setState(() => _kategori = cats.toList()[i])),
             const SizedBox(height: 4),
+            // Grid rapi 2 kolom; tiap sel pakai FotoBox (foto produk atau
+            // placeholder ikon) supaya seragam dengan kartu lain.
             Wrap(spacing: 10, runSpacing: 10, children: [
               for (final p in shown)
                 SizedBox(width: width, child: _productCard(c, p)),
             ]),
-            if (cart.isNotEmpty)
+            // Keranjang ringkas menempel di bawah daftar.
+            if (cart.isNotEmpty) ...[
+              const SizedBox(height: 6),
               Card2(
                 color: kSoft,
                 child: Column(children: [
                   Row(children: [
-                    const Text('Keranjang',
-                        style: TextStyle(fontWeight: FontWeight.w700)),
-                    const Spacer(),
-                    Text('${cart.values.fold(0, (a, b) => a + b)} item'),
+                    const IconTile(Icons.shopping_cart_outlined, size: 38),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Keranjang',
+                                style: TextStyle(fontWeight: FontWeight.w700)),
+                            Text(
+                                '${cart.values.fold(0, (a, b) => a + b)} item · ${rp(total)}',
+                                style: const TextStyle(
+                                    color: kMuted, fontSize: 11.5)),
+                          ]),
+                    ),
                   ]),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Btn('Checkout · ${rp(total)}', () => _checkout(c, products)),
                 ]),
               ),
+            ],
           ]);
         },
       );
@@ -93,12 +117,16 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
         return sum + p.price * e.value;
       });
 
-  /// Thumbnail produk: foto asli kalau ada, kalau tidak ikon kategori (PRD F8).
+  /// Thumbnail produk: foto asli kalau ada, kalau imageUrl kosong placeholder
+  /// `fastfood_outlined` (PRD F8). Selalu lewat `FotoBox` supaya seragam.
   Widget _thumb(Product p, {double size = 46}) => SizedBox(
         width: size,
         height: size,
         child: FotoBox(p.imageUrl,
-            width: size, height: size, radius: 12, fallback: Icons.fastfood_outlined),
+            width: size,
+            height: size,
+            radius: 12,
+            fallback: Icons.fastfood_outlined),
       );
 
   Widget _productCard(BuildContext c, Product p) {
@@ -115,6 +143,21 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
               height: 104,
               radius: kRCard,
               fallback: Icons.fastfood_outlined),
+          // Label kategori kecil menempel di sudut foto.
+          Positioned(
+            top: 6,
+            left: 6,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                  color: kSurface.withValues(alpha: .92),
+                  borderRadius: BorderRadius.circular(kRPill),
+                  border: Border.all(color: kLine)),
+              child: Text(p.cat,
+                  style: const TextStyle(
+                      color: kMuted, fontSize: 9.5, fontWeight: FontWeight.w700)),
+            ),
+          ),
           if (qty > 0)
             Positioned(
               top: 6,
@@ -219,85 +262,97 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
         builder: (sheet, setSheet) => Padding(
           padding: EdgeInsets.fromLTRB(
               20, 20, 20, MediaQuery.viewInsetsOf(sheet).bottom + 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Konfirmasi pesanan',
-                  style:
-                      TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              for (final l in lines)
-                kv('${l.qty}× ${l.name}', rp(l.total)),
-              const Divider(),
-              kv('Total', rp(total)),
-              const SizedBox(height: 8),
-              const Text('Metode pembayaran',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-              Row(children: [
-                for (final m in ['QRIS', 'Tunai'])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      label: Text(m),
-                      selected: method == m,
-                      showCheckmark: false,
-                      selectedColor: kPrimary,
-                      labelStyle: TextStyle(
-                          color: method == m ? Colors.white : kInk),
-                      onSelected: (_) => setSheet(() => method = m),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Konfirmasi pesanan',
+                    style:
+                        TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                for (final l in lines)
+                  kv('${l.qty}× ${l.name}', rp(l.total)),
+                const Divider(),
+                kv('Total', rp(total)),
+                const SizedBox(height: 8),
+                const Text('METODE PEMBAYARAN', style: kMicro),
+                const SizedBox(height: 6),
+                Row(children: [
+                  for (final m in ['QRIS', 'Tunai'])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text(m),
+                        selected: method == m,
+                        showCheckmark: false,
+                        backgroundColor: kSurface,
+                        side: const BorderSide(color: kLine),
+                        selectedColor: kPrimary,
+                        labelStyle: TextStyle(
+                            color: method == m ? Colors.white : kMuted,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12),
+                        onSelected: (_) => setSheet(() => method = m),
+                      ),
+                    ),
+                ]),
+                if (method == 'QRIS') ...[
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(kRField),
+                    child: Image.network(
+                      AppAssets.qrisKoperasi,
+                      height: 200,
+                      width: double.infinity,
+                      fit: BoxFit.contain,
+                      errorBuilder: (c, e, s) => const QrBox(7),
                     ),
                   ),
-              ]),
-              if (method == 'QRIS') ...[
-                              const SizedBox(height: 6),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(16),
-                                child: Image.network(
-                                  AppAssets.qrisKoperasi,
-                                  height: 200,
-                                  width: double.infinity,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (c, e, s) => const QrBox(7),
-                                ),
-                              ),
-                              const Text(
-                                  'Scan QRIS statis koperasi, lalu unggah bukti pembayaran.',
-                                  style: TextStyle(color: kMuted, fontSize: 11)),
-                PhotoPicker(
-                  folder: 'bukti-bayar',
-                  onChanged: (url) => setSheet(() => proof = url),
-                ),
-              ],
-              const SizedBox(height: 10),
-              Btn(busy ? 'Memproses...' : 'Kirim pesanan', busy ? null : () async {
-                if (method == 'QRIS' && proof == null) {
-                  toast(sheet, 'Unggah bukti pembayaran QRIS dulu');
-                  return;
-                }
-                setSheet(() => busy = true);
-                try {
-                  await FirebaseService.i.createOrder(Order(
-                    id: '',
-                    buyerUid: Session.uid ?? '',
-                    buyerName: Session.name,
-                    items: lines,
-                    total: total,
-                    method: method,
-                    proofUrl: proof,
-                    createdAt: DateTime.now(),
-                  ));
-                  if (sheet.mounted) {
-                    Navigator.pop(sheet);
-                    setState(() => cart.clear());
-                    toast(c, 'Pesanan dikirim, menunggu verifikasi koperasi');
+                  const SizedBox(height: 4),
+                  const Text(
+                      'Scan QRIS statis koperasi, lalu unggah bukti pembayaran.',
+                      style: TextStyle(color: kMuted, fontSize: 11)),
+                  const SizedBox(height: 8),
+                  const Text('BUKTI PEMBAYARAN', style: kMicro),
+                  const SizedBox(height: 6),
+                  // Unggah bukti → lewat PhotoPicker (Supabase bucket 'foto').
+                  PhotoPicker(
+                    folder: 'bukti-bayar',
+                    onChanged: (url) => setSheet(() => proof = url),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                Btn(busy ? 'Memproses...' : 'Kirim pesanan',
+                    busy ? null : () async {
+                  if (method == 'QRIS' && proof == null) {
+                    toast(sheet, 'Unggah bukti pembayaran QRIS dulu');
+                    return;
                   }
-                } catch (e) {
-                  setSheet(() => busy = false);
-                  if (sheet.mounted) toast(sheet, 'Gagal: $e');
-                }
-              }),
-            ],
+                  setSheet(() => busy = true);
+                  try {
+                    await FirebaseService.i.createOrder(Order(
+                      id: '',
+                      buyerUid: Session.uid ?? '',
+                      buyerName: Session.name,
+                      items: lines,
+                      total: total,
+                      method: method,
+                      proofUrl: proof,
+                      createdAt: DateTime.now(),
+                    ));
+                    if (sheet.mounted) {
+                      Navigator.pop(sheet);
+                      setState(() => cart.clear());
+                      toast(c, 'Pesanan dikirim, menunggu verifikasi koperasi');
+                    }
+                  } catch (e) {
+                    setSheet(() => busy = false);
+                    if (sheet.mounted) toast(sheet, 'Gagal: $e');
+                  }
+                }),
+              ],
+            ),
           ),
         ),
       ),
@@ -323,7 +378,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
   Widget _orderCard(BuildContext c, Order o) => Card2(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const Emoji('🧾', size: 42),
+            const IconTile(Icons.receipt_long_rounded, size: 42),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -331,33 +386,37 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                   children: [
                     Text(o.buyerName,
                         style: const TextStyle(fontWeight: FontWeight.w700)),
-                    Text('${o.ringkas} · ${o.method}',
+                    Text('${o.method} · ${fmtRelative(o.createdAt)}',
                         style: const TextStyle(color: kMuted, fontSize: 11)),
                   ]),
             ),
             Pill.status(o.status),
           ]),
-          const SizedBox(height: 4),
-          Row(children: [
-            Text(rp(o.total),
-                style: const TextStyle(fontWeight: FontWeight.w700)),
-            const Spacer(),
-            Text(fmtRelative(o.createdAt),
-                style: const TextStyle(color: kMuted, fontSize: 11)),
-          ]),
-          if (o.proofUrl != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.network(o.proofUrl!,
-                    height: 120,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (c, e, s) => const SizedBox.shrink()),
-              ),
-            ),
+          const SizedBox(height: 10),
+          // Rincian barang dalam kotak isian lembut.
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+                color: kField, borderRadius: BorderRadius.circular(12)),
+            child: Text(o.ringkas,
+                style: const TextStyle(fontSize: 12, height: 1.4)),
+          ),
+          const SizedBox(height: 8),
+          kv('Total bayar', rp(o.total)),
+          if (o.proofUrl != null) ...[
+            const SizedBox(height: 6),
+            const Text('BUKTI PEMBAYARAN', style: kMicro),
+            const SizedBox(height: 6),
+            FotoBox(o.proofUrl,
+                width: double.infinity,
+                height: 140,
+                radius: kRField,
+                fallback: Icons.image_outlined),
+          ],
           if (_isStaff) ...[
+            const SizedBox(height: 8),
+            const Text('UBAH STATUS', style: kMicro),
             const SizedBox(height: 6),
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (final st in [
@@ -369,6 +428,13 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                 if (st != o.status)
                   ActionChip(
                     label: Text(st),
+                    backgroundColor: kSurface,
+                    side: const BorderSide(color: kLine),
+                    shape: const StadiumBorder(),
+                    labelStyle: const TextStyle(
+                        color: kPrimary,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600),
                     onPressed: () async {
                       try {
                         await FirebaseService.i
@@ -392,16 +458,29 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
             final orders = snap.data ?? const <Order>[];
             final selesai =
                 orders.where((o) => o.status == 'Selesai').toList();
-            final revenue =
-                selesai.fold<int>(0, (s, o) => s + o.total);
+            final revenue = selesai.fold<int>(0, (s, o) => s + o.total);
             return Row(children: [
-              statBox('${orders.length}', 'Total pesanan', kSoft),
-              statBox('${selesai.length}', 'Selesai', kGreenBg),
-              statBox(rp(revenue), 'Pendapatan', kYellowBg),
+              statTile(
+                  icon: Icons.receipt_long_outlined,
+                  value: '${orders.length}',
+                  label: 'Total pesanan',
+                  bg: kSoft),
+              statTile(
+                  icon: Icons.check_circle_outline_rounded,
+                  value: '${selesai.length}',
+                  label: 'Selesai',
+                  bg: kGreenBg,
+                  fg: kGreen),
+              statTile(
+                  icon: Icons.payments_outlined,
+                  value: rp(revenue),
+                  label: 'Pendapatan',
+                  bg: kAmberBg,
+                  fg: kAmber),
             ]);
           },
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         const H('Produk'),
         StreamBuilder<List<Product>>(
           stream: FirebaseService.i.productsStream(all: true),
@@ -417,24 +496,30 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                 Card2(
                   onTap: () => _editProduk(c, p),
                   child: Row(children: [
-                    _thumb(p, size: 42),
-                    const SizedBox(width: 10),
+                    _thumb(p, size: 46),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(p.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                    fontWeight: FontWeight.w700)),
-                            Text('${rp(p.price)} · stok ${p.stock}',
+                                    fontWeight: FontWeight.w700, fontSize: 13.5)),
+                            const SizedBox(height: 2),
+                            Text('${rp(p.price)} · stok ${p.stock} · ${p.cat}',
                                 style: const TextStyle(
                                     color: kMuted, fontSize: 11)),
                           ]),
                     ),
                     if (p.habis)
                       const Pill('Habis', bg: kRedBg, fg: kRed)
+                    else if (!p.active)
+                      const Pill('Nonaktif', bg: kField, fg: kMuted)
                     else
-                      const Icon(Icons.chevron_right, color: kMuted),
+                      const Icon(Icons.chevron_right_rounded,
+                          size: 20, color: kMuted),
                   ]),
                 ),
             ]);
@@ -456,8 +541,9 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
               .subtract(Duration(days: days - 1));
           bool dihitung(Order o) =>
               o.status != 'Ditolak' && o.status != 'Dibatalkan';
-          final valid =
-              all.where((o) => dihitung(o) && !o.createdAt.isBefore(start)).toList();
+          final valid = all
+              .where((o) => dihitung(o) && !o.createdAt.isBefore(start))
+              .toList();
           final omzet = valid.fold<int>(0, (s, o) => s + o.total);
           final item = valid.fold<int>(0, (s, o) => s + o.totalQty);
 
@@ -495,25 +581,95 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
           return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-            Chips(['7 hari', '30 hari'], ['7 hari', '30 hari'].indexOf(periode),
+            Chips(const ['7 hari', '30 hari'],
+                ['7 hari', '30 hari'].indexOf(periode),
                 (i) => setState(() => periode = ['7 hari', '30 hari'][i])),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             Row(children: [
-              statBox(rp(omzet), 'Omzet', kYellowBg),
-              statBox('${valid.length}', 'Pesanan', kSoft),
+              statTile(
+                  icon: Icons.trending_up_rounded,
+                  value: rp(omzet),
+                  label: 'Omzet',
+                  bg: kAmberBg,
+                  fg: kAmber),
+              statTile(
+                  icon: Icons.receipt_long_outlined,
+                  value: '${valid.length}',
+                  label: 'Pesanan',
+                  bg: kSoft),
             ]),
             Row(children: [
-              statBox('$item', 'Item terjual', kGreenBg),
-              statBox(rp(valid.isEmpty ? 0 : (omzet / valid.length).round()),
-                  'Rata-rata / pesanan', kSoft),
+              statTile(
+                  icon: Icons.inventory_2_outlined,
+                  value: '$item',
+                  label: 'Item terjual',
+                  bg: kGreenBg,
+                  fg: kGreen),
+              statTile(
+                  icon: Icons.payments_outlined,
+                  value:
+                      rp(valid.isEmpty ? 0 : (omzet / valid.length).round()),
+                  label: 'Rata-rata / pesanan',
+                  bg: kSoft),
             ]),
             const SizedBox(height: 8),
-            MiniBars('Omzet 7 hari terakhir · total ${rp(perHari.fold(0, (a, b) => a + b))}', [
-              for (final v in perHari) v / maxHari
-            ], [
-              for (var i = 0; i < 7; i++)
-                namaHari[awal7.add(Duration(days: i)).weekday - 1]
-            ]),
+            // Grafik batang omzet, dibungkus kartu agar seragam.
+            Card2(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      const IconTile(Icons.bar_chart_rounded, size: 34),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                            'Omzet $periode terakhir · total ${rp(perHari.fold(0, (a, b) => a + b))}',
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w700, fontSize: 12.5)),
+                      ),
+                    ]),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 120,
+                      child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            for (var i = 0; i < perHari.length; i++)
+                              Expanded(
+                                child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      Container(
+                                        height: perHari[i] <= 0
+                                            ? 6
+                                            : 90 * (perHari[i] / maxHari),
+                                        margin: const EdgeInsets.symmetric(
+                                            horizontal: 5),
+                                        decoration: BoxDecoration(
+                                            color: perHari[i] <= 0
+                                                ? kSoft
+                                                : kPrimary.withValues(
+                                                    alpha: .45 +
+                                                        .55 *
+                                                            (perHari[i] /
+                                                                maxHari)),
+                                            borderRadius:
+                                                BorderRadius.circular(8)),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                          namaHari[awal7
+                                                  .add(Duration(days: i))
+                                                  .weekday -
+                                              1],
+                                          style: const TextStyle(
+                                              fontSize: 10, color: kMuted)),
+                                    ]),
+                              ),
+                          ]),
+                    ),
+                  ]),
+            ),
             const H('Produk terlaris'),
             if (top.isEmpty)
               const EmptyState('📊', 'Belum ada penjualan',
@@ -523,16 +679,26 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                 Card2(
                   padding: const EdgeInsets.all(12),
                   child: Row(children: [
-                    SizedBox(
-                        width: 22,
-                        child: Text('${i + 1}',
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w700, color: kMuted))),
+                    Container(
+                      width: 28,
+                      height: 28,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                          color: kSoft, borderRadius: BorderRadius.circular(9)),
+                      child: Text('${i + 1}',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                              color: kPrimary)),
+                    ),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(nama[top[i].key] ?? top[i].key,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w600)),
                             Text(
@@ -559,14 +725,14 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
         },
       );
 
+  // ---------------- Form produk (tambah / edit) ----------------
   Future<void> _editProduk(BuildContext c, Product? p) async {
     final name = TextEditingController(text: p?.name ?? '');
     final price = TextEditingController(text: p == null ? '' : '${p.price}');
     final stock = TextEditingController(text: p == null ? '' : '${p.stock}');
     final cat = TextEditingController(text: p?.cat ?? 'Makanan');
-    String emoji = p?.emoji ?? '🍱';
+    String ikon = p?.emoji ?? '🍱';
     String? imageUrl = p?.imageUrl;
-    const emojis = ['🍱', '🍚', '🥪', '🧃', '💧', '📓', '✏️', '🍙'];
 
     await showModalBottomSheet(
       context: c,
@@ -583,35 +749,48 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                 Text(p == null ? 'Produk baru' : 'Edit produk',
                     style: const TextStyle(
                         fontSize: 16, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 Field('Nama produk', controller: name),
-                Field('Harga', controller: price),
-                Field('Stok', controller: stock),
+                Field('Harga',
+                    controller: price, keyboardType: TextInputType.number),
+                Field('Stok',
+                    controller: stock, keyboardType: TextInputType.number),
                 Field('Kategori', controller: cat),
-                Wrap(spacing: 6, children: [
-                  for (final e in emojis)
-                    GestureDetector(
-                      onTap: () => setSheet(() => emoji = e),
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                            color: emoji == e ? kSoft : Colors.white,
-                            borderRadius: BorderRadius.circular(10)),
-                        child: Text(e, style: const TextStyle(fontSize: 18)),
-                      ),
-                    ),
-                ]),
-                const SizedBox(height: 10),
-                const Text('Foto produk (opsional)',
-                    style:
-                        TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+
+                // Alur foto: pilih dari galeri → diunggah ke Supabase
+                // (bucket 'foto') → preview muncul → URL ditulis ke imageUrl.
+                const Text('FOTO PRODUK (OPSIONAL)', style: kMicro),
                 const SizedBox(height: 6),
                 PhotoPicker(
                   folder: 'produk',
                   initialUrl: imageUrl,
                   onChanged: (u) => setSheet(() => imageUrl = u),
                 ),
-                const SizedBox(height: 10),
+
+                const SizedBox(height: 12),
+                const Text('IKON KATEGORI', style: kMicro),
+                const SizedBox(height: 6),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final e in _ikonProduk)
+                    GestureDetector(
+                      onTap: () => setSheet(() => ikon = e),
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                            color: ikon == e ? kSoft : kField,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                                color: ikon == e ? kPrimary : kLine,
+                                width: ikon == e ? 1.6 : 1)),
+                        child: Icon(iconForEmoji(e) ?? Icons.fastfood_outlined,
+                            size: 20, color: ikon == e ? kPrimary : kMuted),
+                      ),
+                    ),
+                ]),
+
+                const SizedBox(height: 14),
                 Btn('Simpan', () async {
                   final harga = int.tryParse(price.text.trim()) ?? 0;
                   final stok = int.tryParse(stock.text.trim()) ?? 0;
@@ -625,7 +804,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                     price: harga,
                     stock: stok,
                     cat: cat.text.trim(),
-                    emoji: emoji,
+                    emoji: ikon,
                     imageUrl: imageUrl,
                   ));
                   if (sheet.mounted) Navigator.pop(sheet);

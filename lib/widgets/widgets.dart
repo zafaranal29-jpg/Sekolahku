@@ -529,7 +529,11 @@ class EmptyState extends StatelessWidget {
   final String? sub;
   const EmptyState(this.emoji, this.title, {super.key, this.sub});
   @override
-  Widget build(BuildContext c) => Padding(
+  Widget build(BuildContext c) {
+    // Token emoji dari pemanggil lama dipetakan ke ikon garis supaya seluruh
+    // empty state konsisten (tidak ada glyph emoji di UI).
+    final ic = iconForEmoji(emoji);
+    return Padding(
         padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
         child: Column(children: [
           Container(
@@ -538,7 +542,9 @@ class EmptyState extends StatelessWidget {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                   color: kSoft, borderRadius: BorderRadius.circular(22)),
-              child: Text(emoji, style: const TextStyle(fontSize: 30))),
+              child: ic != null
+                  ? Icon(ic, size: 28, color: kPrimary)
+                  : Text(emoji, style: const TextStyle(fontSize: 30))),
           const SizedBox(height: 12),
           Text(title,
               textAlign: TextAlign.center,
@@ -549,8 +555,8 @@ class EmptyState extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: kMuted, fontSize: 12)),
           ],
-        ]),
-      );
+        ]));
+  }
 }
 
 class LoadingBox extends StatelessWidget {

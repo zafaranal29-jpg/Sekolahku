@@ -29,8 +29,8 @@ class _NilaiScreenState extends State<NilaiScreen> {
     if (!_isTeacher) {
       final nis = Session.isWali ? Session.activeChildNis : Session.nis;
       if (nis == null || nis.isEmpty) {
-        return AppPage('Nilai', [
-          const EmptyState('🔗', 'Belum ada anak tertaut',
+        return const AppPage('Nilai', [
+          EmptyState('🔗', 'Belum ada anak tertaut',
               sub: 'Tautkan akun dengan anak Anda terlebih dahulu.'),
         ]);
       }
@@ -45,7 +45,7 @@ class _NilaiScreenState extends State<NilaiScreen> {
     return AppPage(
       'Nilai',
       [
-        Chips(['Rekap', 'Input nilai'], inputMode ? 1 : 0,
+        Chips(const ['Rekap', 'Input nilai'], inputMode ? 1 : 0,
             (i) => setState(() => inputMode = i == 1)),
         const SizedBox(height: 4),
         if (inputMode)
@@ -149,7 +149,7 @@ class _StudentGrades extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          IconTile(Icons.menu_book_rounded, size: 36, bg: kSoft, fg: kPrimary),
+          const IconTile(Icons.menu_book_rounded, size: 36, bg: kSoft, fg: kPrimary),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -271,7 +271,7 @@ class _TeacherRecapState extends State<_TeacherRecap> {
     return Card2(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Emoji('🧑‍🎓', size: 40),
+          const IconTile(Icons.person_rounded, size: 42),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -374,7 +374,7 @@ class _NilaiFormState extends State<NilaiForm> {
         Card2(
           onTap: _pickDate,
           child: Row(children: [
-            const Emoji('📅', size: 42),
+            const IconTile(Icons.event_rounded, size: 42),
             const SizedBox(width: 10),
             Expanded(
               child: Column(

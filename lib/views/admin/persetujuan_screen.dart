@@ -32,12 +32,69 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
 
   @override
   Widget build(BuildContext c) => AppPage('Persetujuan', [
+        _hero(),
         Chips(_tabs, tab, (i) => setState(() => tab = i)),
         const SizedBox(height: 6),
         if (tab == 0) _akun(c),
         if (tab == 1) _tautan(c),
         if (tab == 2 && Session.isAdmin) _mading(c),
         if (tab == 3 && Session.isAdmin) _booking(c),
+      ]);
+
+  /// Header navy gradien — pola kartu hero yang sama dengan layar Layanan.
+  Widget _hero() => GCard(
+        padding: const EdgeInsets.all(18),
+        child: Row(children: [
+          Container(
+            width: 46,
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: .14),
+                borderRadius: BorderRadius.circular(14)),
+            child: const Icon(Icons.fact_check_rounded,
+                color: Colors.white, size: 24),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('PUSAT PERSETUJUAN',
+                  style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 10.5,
+                      letterSpacing: 1.2,
+                      fontWeight: FontWeight.w700)),
+              SizedBox(height: 4),
+              Text('Tinjau pengajuan masuk',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      height: 1.25,
+                      fontWeight: FontWeight.w800)),
+              SizedBox(height: 4),
+              Text(
+                  'Setujui atau tolak akun wali murid, tautan anak, mading, dan booking.',
+                  style: TextStyle(
+                      color: Colors.white70, fontSize: 11.5, height: 1.4)),
+            ]),
+          ),
+        ]),
+      );
+
+  /// Sepasang tombol Setujui / Tolak — memakai tombol standar aplikasi.
+  Widget _aksiRow({
+    required String approveLabel,
+    required IconData approveIcon,
+    required VoidCallback onApprove,
+    required VoidCallback onReject,
+  }) =>
+      Row(children: [
+        Expanded(child: Btn(approveLabel, onApprove, icon: approveIcon)),
+        const SizedBox(width: 10),
+        Expanded(
+            child: Btn('Tolak', onReject,
+                outlined: true, icon: Icons.close_rounded)),
       ]);
 
   // ---------------- Akun wali murid ----------------
@@ -59,41 +116,45 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(children: [
-                        const Emoji('👨‍👩‍👧', size: 44),
-                        const SizedBox(width: 10),
+                        const IconTile(Icons.family_restroom_rounded,
+                            size: 46, bg: kBlueBg, fg: Color(0xFF2563EB)),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(u.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                        fontWeight: FontWeight.w700)),
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14)),
+                                const SizedBox(height: 2),
                                 Text(u.email,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                        color: kMuted, fontSize: 11)),
+                                        color: kMuted, fontSize: 11.5)),
                                 if (u.phone != null)
                                   Text(u.phone!,
                                       style: const TextStyle(
                                           color: kMuted, fontSize: 11)),
                               ]),
                         ),
+                        const SizedBox(width: 8),
                         Pill.status('Menunggu'),
                       ]),
-                      const SizedBox(height: 6),
-                      Row(children: [
-                        TextButton(
-                          onPressed: () async {
-                            await FirebaseService.i.decideAccount(
-                                user: u, approve: true);
-                            if (c.mounted) toast(c, 'Akun ${u.name} disetujui');
-                          },
-                          child: const Text('Setujui'),
-                        ),
-                        TextButton(
-                          onPressed: () => _rejectAccount(c, u),
-                          child: const Text('Tolak'),
-                        ),
-                      ]),
+                      const SizedBox(height: 12),
+                      _aksiRow(
+                        approveLabel: 'Setujui',
+                        approveIcon: Icons.check_rounded,
+                        onApprove: () async {
+                          await FirebaseService.i
+                              .decideAccount(user: u, approve: true);
+                          if (c.mounted) toast(c, 'Akun ${u.name} disetujui');
+                        },
+                        onReject: () => _rejectAccount(c, u),
+                      ),
                     ]),
               ),
           ]);
@@ -111,14 +172,12 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
   // ---------------- Tautan anak ----------------
   Widget _tautan(BuildContext c) => StreamBuilder<List<ParentLink>>(
         stream: FirebaseService.i.linksStream(
-              waliKelasUid: (Session.isWaliKelas && !Session.isAdmin)
-                  ? Session.uid
-                  : null),
+            waliKelasUid:
+                (Session.isWaliKelas && !Session.isAdmin) ? Session.uid : null),
         builder: (c, snap) {
           if (!snap.hasData) return const LoadingBox();
-          var list = (snap.data ?? [])
-              .where((l) => l.status == 'Menunggu')
-              .toList();
+          var list =
+              (snap.data ?? []).where((l) => l.status == 'Menunggu').toList();
           if (Session.isWaliKelas) {
             list = list.where((l) => l.kelas == Session.waliKelas).toList();
           }
@@ -132,43 +191,45 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(children: [
-                        const Emoji('🔗', size: 44),
-                        const SizedBox(width: 10),
+                        const IconTile(Icons.link_rounded,
+                            size: 46, bg: kSoft, fg: kPrimary),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text('${l.parentName} → ${l.studentName}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                        fontWeight: FontWeight.w700)),
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14)),
+                                const SizedBox(height: 2),
                                 Text('Kelas ${l.kelas} · NIS ${l.nis}',
                                     style: const TextStyle(
-                                        color: kMuted, fontSize: 11)),
+                                        color: kMuted, fontSize: 11.5)),
                               ]),
                         ),
+                        const SizedBox(width: 8),
                         Pill.status(l.status),
                       ]),
-                      const SizedBox(height: 6),
-                      Row(children: [
-                        TextButton(
-                          onPressed: () async {
-                            await FirebaseService.i
-                                .decideLink(link: l, approve: true);
-                            if (c.mounted) toast(c, 'Tautan disetujui');
-                          },
-                          child: const Text('Setujui'),
-                        ),
-                        TextButton(
-                          onPressed: () async {
-                            final reason = await _askReason(c, 'Tolak tautan');
-                            if (reason == null) return;
-                            await FirebaseService.i.decideLink(
-                                link: l, approve: false, reason: reason);
-                            if (c.mounted) toast(c, 'Tautan ditolak');
-                          },
-                          child: const Text('Tolak'),
-                        ),
-                      ]),
+                      const SizedBox(height: 12),
+                      _aksiRow(
+                        approveLabel: 'Setujui',
+                        approveIcon: Icons.check_rounded,
+                        onApprove: () async {
+                          await FirebaseService.i
+                              .decideLink(link: l, approve: true);
+                          if (c.mounted) toast(c, 'Tautan disetujui');
+                        },
+                        onReject: () async {
+                          final reason = await _askReason(c, 'Tolak tautan');
+                          if (reason == null) return;
+                          await FirebaseService.i.decideLink(
+                              link: l, approve: false, reason: reason);
+                          if (c.mounted) toast(c, 'Tautan ditolak');
+                        },
+                      ),
                     ]),
               ),
           ]);
@@ -180,9 +241,8 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
         stream: FirebaseService.i.madingsStream(),
         builder: (c, snap) {
           if (!snap.hasData) return const LoadingBox();
-          final list = (snap.data ?? [])
-              .where((m) => m.status == 'Menunggu')
-              .toList();
+          final list =
+              (snap.data ?? []).where((m) => m.status == 'Menunggu').toList();
           if (list.isEmpty) {
             return const EmptyState('📣', 'Tidak ada posting menunggu');
           }
@@ -193,48 +253,57 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(children: [
-                        Emoji(m.emoji, size: 42),
-                        const SizedBox(width: 10),
+                        IconTile(
+                            iconForEmoji(m.emoji) ?? Icons.campaign_rounded,
+                            size: 46,
+                            bg: kSoft,
+                            fg: kPrimary),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(m.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                        fontWeight: FontWeight.w700)),
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14)),
+                                const SizedBox(height: 2),
                                 Text(
                                     '${m.by} · ${m.targetType} ${m.targetValue}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                        color: kMuted, fontSize: 11)),
+                                        color: kMuted, fontSize: 11.5)),
                               ]),
                         ),
+                        const SizedBox(width: 8),
+                        Pill.status(m.status),
                       ]),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 8),
                       Text(m.body,
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12)),
-                      Row(children: [
-                        TextButton(
-                          onPressed: () async {
-                            await FirebaseService.i
-                                .decideMading(m: m, approve: true);
-                            if (c.mounted) toast(c, 'Posting diterbitkan');
-                          },
-                          child: const Text('Terbitkan'),
-                        ),
-                        TextButton(
-                          onPressed: () async {
-                            final reason =
-                                await _askReason(c, 'Tolak posting');
-                            if (reason == null) return;
-                            await FirebaseService.i.decideMading(
-                                m: m, approve: false, reason: reason);
-                            if (c.mounted) toast(c, 'Posting ditolak');
-                          },
-                          child: const Text('Tolak'),
-                        ),
-                      ]),
+                          style: const TextStyle(
+                              fontSize: 12.5, height: 1.45, color: kInk)),
+                      const SizedBox(height: 12),
+                      _aksiRow(
+                        approveLabel: 'Terbitkan',
+                        approveIcon: Icons.publish_rounded,
+                        onApprove: () async {
+                          await FirebaseService.i
+                              .decideMading(m: m, approve: true);
+                          if (c.mounted) toast(c, 'Posting diterbitkan');
+                        },
+                        onReject: () async {
+                          final reason = await _askReason(c, 'Tolak posting');
+                          if (reason == null) return;
+                          await FirebaseService.i.decideMading(
+                              m: m, approve: false, reason: reason);
+                          if (c.mounted) toast(c, 'Posting ditolak');
+                        },
+                      ),
                     ]),
               ),
           ]);
@@ -246,9 +315,8 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
         stream: FirebaseService.i.bookingsStream(),
         builder: (c, snap) {
           if (!snap.hasData) return const LoadingBox();
-          final list = (snap.data ?? [])
-              .where((b) => b.status == 'Menunggu')
-              .toList();
+          final list =
+              (snap.data ?? []).where((b) => b.status == 'Menunggu').toList();
           if (list.isEmpty) {
             return const EmptyState('📆', 'Tidak ada booking menunggu');
           }
@@ -259,46 +327,56 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(children: [
-                        const Emoji('📆', size: 42),
-                        const SizedBox(width: 10),
+                        const IconTile(Icons.event_available_rounded,
+                            size: 46, bg: kYellowBg, fg: kAmber),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(b.facilityName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                        fontWeight: FontWeight.w700)),
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14)),
+                                const SizedBox(height: 2),
                                 Text(
                                     '${fmtDate(b.date)} · ${b.start}–${b.end} · ${b.by}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                        color: kMuted, fontSize: 11)),
+                                        color: kMuted, fontSize: 11.5)),
                               ]),
                         ),
+                        const SizedBox(width: 8),
+                        Pill.status(b.status),
                       ]),
-                      if (b.purpose.isNotEmpty)
+                      if (b.purpose.isNotEmpty) ...[
+                        const SizedBox(height: 8),
                         Text(b.purpose,
-                            style: const TextStyle(fontSize: 12)),
-                      Row(children: [
-                        TextButton(
-                          onPressed: () async {
-                            await FirebaseService.i
-                                .decideBooking(b: b, approve: true);
-                            if (c.mounted) toast(c, 'Booking disetujui');
-                          },
-                          child: const Text('Setujui'),
-                        ),
-                        TextButton(
-                          onPressed: () async {
-                            final reason =
-                                await _askReason(c, 'Tolak booking');
-                            if (reason == null) return;
-                            await FirebaseService.i.decideBooking(
-                                b: b, approve: false, reason: reason);
-                            if (c.mounted) toast(c, 'Booking ditolak');
-                          },
-                          child: const Text('Tolak'),
-                        ),
-                      ]),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 12.5, height: 1.45, color: kInk)),
+                      ],
+                      const SizedBox(height: 12),
+                      _aksiRow(
+                        approveLabel: 'Setujui',
+                        approveIcon: Icons.check_rounded,
+                        onApprove: () async {
+                          await FirebaseService.i
+                              .decideBooking(b: b, approve: true);
+                          if (c.mounted) toast(c, 'Booking disetujui');
+                        },
+                        onReject: () async {
+                          final reason = await _askReason(c, 'Tolak booking');
+                          if (reason == null) return;
+                          await FirebaseService.i.decideBooking(
+                              b: b, approve: false, reason: reason);
+                          if (c.mounted) toast(c, 'Booking ditolak');
+                        },
+                      ),
                     ]),
               ),
           ]);

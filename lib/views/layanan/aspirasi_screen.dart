@@ -22,30 +22,28 @@ class AspirasiScreen extends StatelessWidget {
       'Lapor & aspirasi',
       [
         if (isSender)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 8),
-            child: Text(
-              'Sampaikan laporan atau aspirasi. Identitas Anda bisa disembunyikan (anonim).',
-              style: TextStyle(color: kMuted, fontSize: 12),
-            ),
-          ),
+          _callout(Icons.info_outline_rounded,
+              'Sampaikan laporan atau aspirasi. Identitas Anda bisa disembunyikan (anonim).'),
         if (!isSender && !isResponder)
-          const EmptyState('💬', 'Fitur ini untuk siswa, wali murid, admin, dan wali kelas.'),
+          const _Empty(Icons.lock_outline_rounded,
+              'Fitur ini untuk siswa, wali murid, admin, dan wali kelas.'),
         if (isSender || isResponder)
           StreamBuilder<List<Aspiration>>(
             stream: FirebaseService.i.aspirationsStream(
               mineUid: isSender ? Session.uid : null,
-              waliKelasUid: (!isSender && Session.isWaliKelas) ? Session.uid : null,
+              waliKelasUid:
+                  (!isSender && Session.isWaliKelas) ? Session.uid : null,
             ),
             builder: (c, snap) {
               if (snap.hasError) {
-                return const EmptyState('⚠️', 'Tidak bisa memuat aspirasi',
+                return const _Empty(Icons.warning_amber_rounded,
+                    'Tidak bisa memuat aspirasi',
                     sub: 'Periksa izin akses atau coba lagi.');
               }
               if (!snap.hasData) return const LoadingBox();
               final list = snap.data ?? const <Aspiration>[];
               if (list.isEmpty) {
-                return const EmptyState('💬', 'Belum ada aspirasi',
+                return const _Empty(Icons.forum_outlined, 'Belum ada aspirasi',
                     sub: 'Aspirasi yang dikirim akan tampil di sini.');
               }
               return Column(children: [
@@ -58,52 +56,72 @@ class AspirasiScreen extends StatelessWidget {
     );
   }
 
-  Widget _card(BuildContext c, Aspiration a, bool canReply) => Card2(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Emoji(a.anon ? '🕵️' : '💬', size: 42),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(a.displayBy,
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                    Text(
-                        '${a.kelas.isEmpty ? 'Umum' : a.kelas} · ${fmtRelative(a.createdAt)}',
-                        style:
-                            const TextStyle(color: kMuted, fontSize: 11)),
-                  ]),
-            ),
-            Pill.status(a.status),
-          ]),
-          const SizedBox(height: 6),
-          Text(a.body, style: const TextStyle(fontSize: 12)),
-          if (a.reply != null) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                  color: kBg, borderRadius: BorderRadius.circular(12)),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Tanggapan ${a.repliedBy ?? ''}',
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w700, fontSize: 11)),
-                    Text(a.reply!, style: const TextStyle(fontSize: 12)),
-                  ]),
-            ),
-          ],
-          if (canReply && a.status != 'Selesai') ...[
-            const SizedBox(height: 8),
-            ActionChip(
-              label: Text(a.reply == null ? 'Tanggapi' : 'Tandai selesai'),
-              onPressed: () => _reply(c, a),
-            ),
-          ],
+  Widget _card(BuildContext c, Aspiration a, bool canReply) {
+    final anon = a.anon;
+    return Card2(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          IconTile(
+            anon ? Icons.visibility_off_outlined : Icons.forum_outlined,
+            bg: anon ? kSoft : kGreenBg,
+            fg: anon ? kPrimary : kGreen,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(a.displayBy,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 13.5)),
+                  const SizedBox(height: 2),
+                  Text(
+                      '${a.kelas.isEmpty ? 'Umum' : a.kelas} · ${fmtRelative(a.createdAt)}',
+                      style: const TextStyle(color: kMuted, fontSize: 11)),
+                ]),
+          ),
+          const SizedBox(width: 8),
+          Pill.status(a.status),
         ]),
-      );
+        if (a.body.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(a.body, style: const TextStyle(fontSize: 12.5, height: 1.5)),
+        ],
+        if (a.reply != null) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+                color: kSoft, borderRadius: BorderRadius.circular(12)),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    const Icon(Icons.reply_rounded, size: 14, color: kPrimary),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text('Tanggapan ${a.repliedBy ?? ''}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11.5,
+                              color: kPrimary)),
+                    ),
+                  ]),
+                  const SizedBox(height: 4),
+                  Text(a.reply!, style: const TextStyle(fontSize: 12, height: 1.45)),
+                ]),
+          ),
+        ],
+        if (canReply && a.status != 'Selesai') ...[
+          const SizedBox(height: 10),
+          _chip(a.reply == null ? 'Tanggapi' : 'Tandai selesai',
+              () => _reply(c, a)),
+        ],
+      ]),
+    );
+  }
 
   Future<void> _reply(BuildContext c, Aspiration a) async {
     final ctrl = TextEditingController(text: a.reply ?? '');
@@ -144,19 +162,23 @@ class _AspirasiFormState extends State<AspirasiForm> {
 
   @override
   Widget build(BuildContext c) => AppPage('Tulis aspirasi', [
-        Field('Isi laporan / aspirasi', controller: body, maxLines: 5),
+        Field('Isi laporan / aspirasi',
+            controller: body, maxLines: 5, icon: Icons.edit_note_rounded),
         Card2(
           child: Row(children: [
-            const Emoji('🕵️', size: 42),
-            const SizedBox(width: 10),
+            IconTile(anon ? Icons.visibility_off_outlined : Icons.forum_outlined,
+                bg: kSoft, fg: kPrimary),
+            const SizedBox(width: 12),
             const Expanded(
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Kirim sebagai anonim',
-                        style: TextStyle(fontWeight: FontWeight.w700)),
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 13.5)),
+                    SizedBox(height: 2),
                     Text('Nama Anda tidak ditampilkan ke penanggap.',
-                        style: TextStyle(color: kMuted, fontSize: 11)),
+                        style: TextStyle(color: kMuted, fontSize: 11.5)),
                   ]),
             ),
             Switch(
@@ -195,4 +217,69 @@ class _AspirasiFormState extends State<AspirasiForm> {
       if (mounted) setState(() => busy = false);
     }
   }
+}
+
+// =====================================================================
+// POTONGAN KECIL
+// =====================================================================
+
+/// Callout info lembut ala desain Stitch (ikon + teks muted).
+Widget _callout(IconData icon, String text) => Card2(
+      color: kSoft,
+      padding: const EdgeInsets.all(12),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, size: 16, color: kMuted),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(text,
+              style: const TextStyle(
+                  color: kMuted, fontSize: 11.5, height: 1.45)),
+        ),
+      ]),
+    );
+
+/// Chip aksi (Tanggapi / Tandai selesai), gaya selaras komponen Chips.
+Widget _chip(String label, VoidCallback onTap) => ChoiceChip(
+      label: Text(label),
+      selected: false,
+      showCheckmark: false,
+      backgroundColor: kSurface,
+      selectedColor: kPrimary,
+      side: const BorderSide(color: kLine),
+      labelStyle: const TextStyle(
+          color: kPrimary, fontWeight: FontWeight.w700, fontSize: 11.5),
+      shape: const StadiumBorder(),
+      onSelected: (_) => onTap(),
+    );
+
+/// Keadaan kosong berikon Material (tanpa emoji).
+class _Empty extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? sub;
+  const _Empty(this.icon, this.title, {this.sub});
+  @override
+  Widget build(BuildContext c) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 16),
+        child: Column(children: [
+          Container(
+              width: 66,
+              height: 66,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: kSoft, borderRadius: BorderRadius.circular(22)),
+              child: Icon(icon, size: 30, color: kPrimary)),
+          const SizedBox(height: 12),
+          Text(title,
+              textAlign: TextAlign.center,
+              style:
+                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+          if (sub != null) ...[
+            const SizedBox(height: 4),
+            Text(sub!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: kMuted, fontSize: 12)),
+          ],
+        ]),
+      );
 }

@@ -51,53 +51,69 @@ class NotifScreen extends StatelessWidget {
         'Notifikasi',
         [
           StreamBuilder<List<AppNotif>>(
-          stream: FirebaseService.i.notifsStream(),
-          builder: (c, snap) {
-            if (!snap.hasData) return const LoadingBox();
-            final mine = (snap.data ?? []).where((n) => n.mine).toList();
-            if (mine.isEmpty) {
-              return const EmptyState('🔔', 'Belum ada notifikasi',
-                  sub: 'Pengumuman, nilai baru, dan perubahan status akan muncul di sini.');
-            }
-            return Column(children: [
-              for (final n in mine)
-                Card2(
-                  color: n.readForMe ? Colors.white : kSoft,
-                  onTap: () async {
-                    await FirebaseService.i.markNotifRead(n);
-                  },
-                  child: Row(children: [
-                    Emoji(n.emoji, bg: Colors.white, size: 44),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(n.title,
-                                style: const TextStyle(fontWeight: FontWeight.w700)),
-                            Text(n.sub,
-                                style: const TextStyle(color: kMuted, fontSize: 12)),
-                            const SizedBox(height: 2),
-                            Text(fmtRelative(n.createdAt),
-                                style: const TextStyle(color: kMuted, fontSize: 10)),
-                          ]),
-                    ),
-                    if (!n.readForMe)
-                      Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                              color: kPrimary, shape: BoxShape.circle)),
-                  ]),
-                ),
-            ]);
-          },
-        ),
+            stream: FirebaseService.i.notifsStream(),
+            builder: (c, snap) {
+              if (!snap.hasData) return const LoadingBox();
+              final mine = (snap.data ?? []).where((n) => n.mine).toList();
+              if (mine.isEmpty) {
+                return const _Empty(Icons.notifications_none_rounded,
+                    'Belum ada notifikasi',
+                    sub:
+                        'Pengumuman, nilai baru, dan perubahan status akan muncul di sini.');
+              }
+              return Column(children: [
+                for (final n in mine) _card(n),
+              ]);
+            },
+          ),
         ],
         fab: (Session.isGuru || Session.isAdmin)
             ? fabAdd(() => _kirimPelajaran(c))
             : null,
       );
+
+  Widget _card(AppNotif n) {
+    final (icon, bg, fg) = _visual(n.type);
+    final unread = !n.readForMe;
+    return Card2(
+      onTap: () async {
+        await FirebaseService.i.markNotifRead(n);
+      },
+      child: Row(children: [
+        IconTile(icon, bg: bg, fg: fg),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(n.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontWeight: unread ? FontWeight.w800 : FontWeight.w700,
+                        fontSize: 13.5)),
+                const SizedBox(height: 2),
+                Text(n.sub,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: kMuted, fontSize: 11.5, height: 1.35)),
+                const SizedBox(height: 3),
+                Text(fmtRelative(n.createdAt),
+                    style: const TextStyle(color: kMuted, fontSize: 10.5)),
+              ]),
+        ),
+        if (unread) ...[
+          const SizedBox(width: 8),
+          Container(
+              width: 8,
+              height: 8,
+              decoration: const BoxDecoration(
+                  color: kPrimary, shape: BoxShape.circle)),
+        ],
+      ]),
+    );
+  }
 
   /// Guru mengirim notifikasi pelajaran ke satu kelas (PRD F14 + §7).
   Future<void> _kirimPelajaran(BuildContext c) async {
@@ -117,14 +133,23 @@ class NotifScreen extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Notifikasi pelajaran',
-                    style:
-                        TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 4),
-                const Text(
-                    'Terkirim ke siswa kelas terpilih dan wali muridnya.',
-                    style: TextStyle(color: kMuted, fontSize: 12)),
-                const SizedBox(height: 10),
+                const Row(children: [
+                  IconTile(Icons.auto_stories_rounded, bg: kSoft, fg: kPrimary),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Notifikasi pelajaran',
+                              style: TextStyle(
+                                  fontSize: 15.5, fontWeight: FontWeight.w800)),
+                          SizedBox(height: 2),
+                          Text('Terkirim ke siswa kelas terpilih & wali muridnya.',
+                              style: TextStyle(color: kMuted, fontSize: 11.5)),
+                        ]),
+                  ),
+                ]),
+                const SizedBox(height: 12),
                 StreamBuilder<List<SchoolClass>>(
                   stream: FirebaseService.i.classesStream(),
                   builder: (c, snap) {
@@ -142,8 +167,9 @@ class NotifScreen extends StatelessWidget {
                   },
                 ),
                 const SizedBox(height: 10),
-                Field('Judul', controller: judul),
-                Field('Pesan', controller: isi, maxLines: 4),
+                Field('Judul', controller: judul, icon: Icons.title_rounded),
+                Field('Pesan',
+                    controller: isi, maxLines: 4, icon: Icons.notes_rounded),
                 Btn(busy ? 'Mengirim...' : 'Kirim notifikasi',
                     busy ? null : () async {
                   if (kelas == null ||
@@ -179,4 +205,58 @@ class NotifScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+// =====================================================================
+// POTONGAN KECIL
+// =====================================================================
+
+/// Ikon & warna per jenis notifikasi (pengganti emoji data lama).
+(IconData, Color, Color) _visual(String type) => switch (type) {
+      'nilai' => (Icons.insights_rounded, kSoft, kPrimary),
+      'absen' => (Icons.event_available_outlined, kGreenBg, kGreen),
+      'catatan' => (Icons.sticky_note_2_outlined, kYellowBg, kAmber),
+      'mading' => (Icons.campaign_outlined, kYellowBg, kAmber),
+      'pengaduan' => (Icons.handyman_outlined, kBlueBg, kAccent),
+      'aspirasi' => (Icons.forum_outlined, kGreenBg, kGreen),
+      'lf' => (Icons.backpack_outlined, kYellowBg, kAmber),
+      'booking' => (Icons.meeting_room_outlined, kSoft, kPrimary),
+      'order' => (Icons.receipt_long_outlined, kGreenBg, kGreen),
+      'pelajaran' => (Icons.auto_stories_rounded, kSoft, kPrimary),
+      'tautan' => (Icons.link_rounded, kBlueBg, kAccent),
+      'akun' => (Icons.verified_user_outlined, kGreenBg, kGreen),
+      'ketua' => (Icons.military_tech_outlined, kYellowBg, kAmber),
+      _ => (Icons.notifications_none_rounded, kSoft, kPrimary),
+    };
+
+/// Keadaan kosong berikon Material (tanpa emoji).
+class _Empty extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? sub;
+  const _Empty(this.icon, this.title, {this.sub});
+  @override
+  Widget build(BuildContext c) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 16),
+        child: Column(children: [
+          Container(
+              width: 66,
+              height: 66,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: kSoft, borderRadius: BorderRadius.circular(22)),
+              child: Icon(icon, size: 30, color: kPrimary)),
+          const SizedBox(height: 12),
+          Text(title,
+              textAlign: TextAlign.center,
+              style:
+                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+          if (sub != null) ...[
+            const SizedBox(height: 4),
+            Text(sub!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: kMuted, fontSize: 12)),
+          ],
+        ]),
+      );
 }

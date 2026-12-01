@@ -7,6 +7,13 @@ import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/models/role.dart';
 
+/// Baris kecil ikon + teks untuk metadata catatan (NIS, waktu).
+Widget _meta(IconData icon, String text) => Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 13, color: kMuted),
+      const SizedBox(width: 4),
+      Text(text, style: const TextStyle(color: kMuted, fontSize: 11)),
+    ]);
+
 /// Catatan guru (PRD F11).
 ///
 /// Visibilitas: `internal` (guru + wali kelas) atau `terlihat`
@@ -40,27 +47,41 @@ class CatatanScreen extends StatelessWidget {
             return Column(children: [
               for (final n in notes)
                 Card2(
-                  child: Column(
+                  child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(children: [
-                          Expanded(
-                            child: Text('${n.guruName} · ${n.kelas}',
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 12)),
-                          ),
-                          Pill(n.terlihat ? 'Terlihat' : 'Internal',
-                              bg: n.terlihat ? kGreenBg : kYellowBg,
-                              fg: n.terlihat ? kGreen : kAmber),
-                        ]),
-                        const SizedBox(height: 4),
-                        Text(n.text),
-                        const SizedBox(height: 4),
-                        Text(
-                            'NIS ${n.nis} · ${fmtDateTime(n.createdAt)}',
-                            style: const TextStyle(
-                                color: kMuted, fontSize: 11)),
+                        const IconTile(Icons.sticky_note_2_outlined, size: 42),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(children: [
+                                  Expanded(
+                                    child: Text('${n.guruName} · ${n.kelas}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 12.5)),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Pill(n.terlihat ? 'Terlihat' : 'Internal',
+                                      bg: n.terlihat ? kGreenBg : kAmberBg,
+                                      fg: n.terlihat ? kGreen : kAmber),
+                                ]),
+                                const SizedBox(height: 6),
+                                Text(n.text,
+                                    style: const TextStyle(
+                                        fontSize: 13, height: 1.4)),
+                                const SizedBox(height: 6),
+                                Wrap(spacing: 12, runSpacing: 4, children: [
+                                  _meta(Icons.badge_outlined, 'NIS ${n.nis}'),
+                                  _meta(Icons.schedule_rounded,
+                                      fmtDateTime(n.createdAt)),
+                                ]),
+                              ]),
+                        ),
                       ]),
                 ),
             ]);
@@ -71,8 +92,8 @@ class CatatanScreen extends StatelessWidget {
 
     final nis = Session.isWali ? Session.activeChildNis : Session.nis;
     if (nis == null || nis.isEmpty) {
-      return AppPage('Catatan guru', [
-        const EmptyState('🔗', 'Belum ada anak tertaut'),
+      return const AppPage('Catatan guru', [
+        EmptyState('🔗', 'Belum ada anak tertaut'),
       ]);
     }
     return AppPage('Catatan guru', [
@@ -88,18 +109,37 @@ class CatatanScreen extends StatelessWidget {
           return Column(children: [
             for (final n in notes)
               Card2(
-                child: Column(
+                child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(n.guruName,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w700, fontSize: 12)),
-                      const SizedBox(height: 4),
-                      Text(n.text),
-                      const SizedBox(height: 4),
-                      Text(fmtDateTime(n.createdAt),
-                          style: const TextStyle(
-                              color: kMuted, fontSize: 11)),
+                      const IconTile(Icons.sticky_note_2_outlined, size: 42),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(children: [
+                                Expanded(
+                                  child: Text(n.guruName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 12.5)),
+                                ),
+                                const SizedBox(width: 6),
+                                const Pill('Terlihat',
+                                    bg: kGreenBg, fg: kGreen),
+                              ]),
+                              const SizedBox(height: 6),
+                              Text(n.text,
+                                  style: const TextStyle(
+                                      fontSize: 13, height: 1.4)),
+                              const SizedBox(height: 6),
+                              _meta(Icons.schedule_rounded,
+                                  fmtDateTime(n.createdAt)),
+                            ]),
+                      ),
                     ]),
               ),
           ]);
@@ -136,7 +176,9 @@ class _CatatanFormState extends State<CatatanForm> {
               DropdownButtonFormField<String>(
                 initialValue: kelas,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Kelas'),
+                decoration: const InputDecoration(
+                    labelText: 'Kelas',
+                    prefixIcon: Icon(Icons.class_rounded, size: 18)),
                 items: [
                   for (final k in kelasList)
                     DropdownMenuItem(value: k, child: Text(k)),
@@ -150,7 +192,9 @@ class _CatatanFormState extends State<CatatanForm> {
               DropdownButtonFormField<String>(
                 initialValue: nis,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Siswa'),
+                decoration: const InputDecoration(
+                    labelText: 'Siswa',
+                    prefixIcon: Icon(Icons.person_outline_rounded, size: 18)),
                 items: [
                   for (final s in inKelas)
                     DropdownMenuItem(
@@ -166,17 +210,30 @@ class _CatatanFormState extends State<CatatanForm> {
         const Text('Visibilitas',
             style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
         const SizedBox(height: 6),
-        Chips(['Internal', 'Terlihat'], visibility == 'internal' ? 0 : 1,
+        Chips(const ['Internal', 'Terlihat'], visibility == 'internal' ? 0 : 1,
             (i) => setState(() => visibility = i == 0 ? 'internal' : 'terlihat')),
         const SizedBox(height: 4),
         Card2(
-          color: kYellowBg,
-          child: Text(
-            visibility == 'internal'
-                ? 'Hanya guru dan wali kelas yang bisa membaca catatan ini.'
-                : 'Siswa dan wali murid dapat membaca catatan ini.',
-            style: const TextStyle(color: kAmber, fontSize: 12),
-          ),
+          color: visibility == 'internal' ? kAmberBg : kGreenBg,
+          child: Row(children: [
+            Icon(
+                visibility == 'internal'
+                    ? Icons.lock_outline_rounded
+                    : Icons.visibility_outlined,
+                size: 16,
+                color: visibility == 'internal' ? kAmber : kGreen),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                visibility == 'internal'
+                    ? 'Hanya guru dan wali kelas yang bisa membaca catatan ini.'
+                    : 'Siswa dan wali murid dapat membaca catatan ini.',
+                style: TextStyle(
+                    color: visibility == 'internal' ? kAmber : kGreen,
+                    fontSize: 12),
+              ),
+            ),
+          ]),
         ),
         Btn(busy ? 'Menyimpan...' : 'Simpan catatan', busy ? null : _save),
       ]);
