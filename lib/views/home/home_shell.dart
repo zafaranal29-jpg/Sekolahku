@@ -16,62 +16,118 @@ import 'package:sekolahku/views/akademik/nilai_screen.dart';
 import 'package:sekolahku/views/booking/booking_screen.dart';
 import 'package:sekolahku/views/kalender/kalender_screen.dart';
 import 'package:sekolahku/views/koperasi/koperasi_screen.dart';
+import 'package:sekolahku/views/layanan/layanan_screen.dart';
 import 'package:sekolahku/views/layanan/aspirasi_screen.dart';
 import 'package:sekolahku/views/layanan/lost_found_screen.dart';
 import 'package:sekolahku/views/layanan/pengaduan_screen.dart';
 import 'package:sekolahku/views/mading/mading_screen.dart';
-import 'package:sekolahku/views/notif/notif_screen.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 
-/// Shell utama semua role: 5 tab + menu sesuai hak akses.
+/// Satu tab pada bilah navigasi bawah.
+class _Tab {
+  final String label;
+  final IconData icon, active;
+  final Widget page;
+  const _Tab(this.label, this.icon, this.active, this.page);
+}
+
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
+/// Shell utama semua role.
+///
+/// Navigasi mengikuti desain Stitch: 6 tab datar berikon garis, tab aktif
+/// diberi pil lembut. Isi tab menyesuaikan role, tetapi kerangkanya sama.
 class _HomeShellState extends State<HomeShell> {
   int tab = 0;
 
+  List<_Tab> get _tabs {
+    const beranda = _Tab('Beranda', Icons.home_outlined, Icons.home_rounded, _Beranda());
+    const mading = _Tab('Mading', Icons.campaign_outlined, Icons.campaign_rounded, MadingScreen());
+    const kalender = _Tab('Kalender', Icons.calendar_month_outlined, Icons.calendar_month_rounded, KalenderScreen());
+    const layanan = _Tab('Layanan', Icons.support_agent_outlined, Icons.support_agent_rounded, LayananScreen());
+    const koperasi = _Tab('Koperasi', Icons.storefront_outlined, Icons.storefront_rounded, KoperasiScreen());
+
+    if (Session.isKoperasi) {
+      return const [
+        beranda,
+        _Tab('Belanja', Icons.shopping_bag_outlined, Icons.shopping_bag_rounded, KoperasiScreen(initialTab: 0)),
+        _Tab('Pesanan', Icons.receipt_long_outlined, Icons.receipt_long_rounded, KoperasiScreen(initialTab: 1)),
+        _Tab('Kelola', Icons.inventory_2_outlined, Icons.inventory_2_rounded, KoperasiScreen(initialTab: 2)),
+        _Tab('Rekap', Icons.bar_chart_outlined, Icons.bar_chart_rounded, KoperasiScreen(initialTab: 3)),
+        mading,
+      ];
+    }
+    if (Session.isAdmin) {
+      return const [
+        beranda,
+        mading,
+        kalender,
+        _Tab('Manajemen', Icons.groups_outlined, Icons.groups_rounded, PenggunaScreen()),
+        layanan,
+        koperasi,
+      ];
+    }
+    return const [
+      beranda,
+      mading,
+      kalender,
+      _Tab('Akademik', Icons.school_outlined, Icons.school_rounded, NilaiScreen()),
+      layanan,
+      koperasi,
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      const _Beranda(),
-      const MadingScreen(),
-      const KalenderScreen(),
-      const _MenuTab(),
-      const _AkunTab(),
-    ];
+    final tabs = _tabs;
+    final index = tab.clamp(0, tabs.length - 1);
     return Scaffold(
-      body: IndexedStack(index: tab, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (i) => setState(() => tab = i),
-        backgroundColor: Colors.white,
-        indicatorColor: kSoft,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: const [
-          NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded),
-              label: 'Beranda'),
-          NavigationDestination(
-              icon: Icon(Icons.campaign_outlined),
-              selectedIcon: Icon(Icons.campaign_rounded),
-              label: 'Mading'),
-          NavigationDestination(
-              icon: Icon(Icons.calendar_month_outlined),
-              selectedIcon: Icon(Icons.calendar_month_rounded),
-              label: 'Kalender'),
-          NavigationDestination(
-              icon: Icon(Icons.grid_view_outlined),
-              selectedIcon: Icon(Icons.grid_view_rounded),
-              label: 'Menu'),
-          NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person_rounded),
-              label: 'Akun'),
-        ],
+      backgroundColor: kBg,
+      body: IndexedStack(index: index, children: [for (final t in tabs) t.page]),
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: kSurface,
+          border: Border(top: BorderSide(color: kLine)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: NavigationBarTheme(
+            data: NavigationBarThemeData(
+              height: 66,
+              backgroundColor: kSurface,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              indicatorColor: kSoft,
+              indicatorShape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(kRPill)),
+              labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: s.contains(WidgetState.selected)
+                      ? FontWeight.w800
+                      : FontWeight.w600,
+                  color: s.contains(WidgetState.selected) ? kPrimary : kMuted)),
+              iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(
+                  size: 22,
+                  color: s.contains(WidgetState.selected) ? kPrimary : kMuted)),
+            ),
+            child: NavigationBar(
+              selectedIndex: index,
+              onDestinationSelected: (i) => setState(() => tab = i),
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+              destinations: [
+                for (final t in tabs)
+                  NavigationDestination(
+                      icon: Icon(t.icon),
+                      selectedIcon: Icon(t.active),
+                      label: t.label),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -99,43 +155,90 @@ class _HomeHeader extends StatelessWidget {
   const _HomeHeader({required this.sub});
 
   @override
-  Widget build(BuildContext c) => GCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            const Emoji('👋', bg: Colors.white24, size: 46),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(Session.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700)),
-                    Text(sub,
-                        style:
-                            const TextStyle(color: Colors.white70, fontSize: 12)),
-                  ]),
-            ),
-            const NotifBell(),
-          ]),
-          const SizedBox(height: 10),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            Pill(roleLabel(Session.role), bg: Colors.white24, fg: Colors.white),
-            if (Session.isWaliKelas)
-              Pill('Wali kelas ${Session.waliKelas}',
-                  bg: Colors.white24, fg: Colors.white),
-            if (Session.isKetua)
-              Pill(Session.user!.jabatan!.label,
-                  bg: Colors.white24, fg: Colors.white),
-            if (Session.isSiswa && (Session.kelas ?? '').isNotEmpty)
-              Pill('Kelas ${Session.kelas}', bg: Colors.white24, fg: Colors.white),
-          ]),
+  Widget build(BuildContext c) {
+    final initial = Session.name.isEmpty
+        ? '?'
+        : Session.name.trim().characters.first.toUpperCase();
+    return GCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            width: 46,
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: .16),
+                borderRadius: BorderRadius.circular(15)),
+            child: Text(initial,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Selamat datang kembali',
+                      style: TextStyle(color: Colors.white70, fontSize: 11)),
+                  const SizedBox(height: 1),
+                  Text(Session.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 17.5,
+                          fontWeight: FontWeight.w800)),
+                ]),
+          ),
         ]),
+        const SizedBox(height: 10),
+        Text(sub,
+            style: const TextStyle(
+                color: Colors.white70, fontSize: 11.5, height: 1.45)),
+        const SizedBox(height: 10),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          Pill(roleLabel(Session.role), bg: Colors.white24, fg: Colors.white),
+          if (Session.isWaliKelas)
+            Pill('Wali kelas ${Session.waliKelas}',
+                bg: Colors.white24, fg: Colors.white),
+          if (Session.isKetua)
+            Pill(Session.user!.jabatan!.label,
+                bg: Colors.white24, fg: Colors.white),
+          if (Session.isSiswa && (Session.kelas ?? '').isNotEmpty)
+            Pill('Kelas ${Session.kelas}', bg: Colors.white24, fg: Colors.white),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// Aksi kanan header Beranda: pintasan Menu (semua fitur) dan Akun.
+class _HeaderActions extends StatelessWidget {
+  const _HeaderActions();
+
+  Widget _round(IconData icon, VoidCallback onTap) => Material(
+        color: kSurface,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(13),
+            side: const BorderSide(color: kLine)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(13),
+          onTap: onTap,
+          child: SizedBox(
+              width: 38,
+              height: 38,
+              child: Icon(icon, size: 19, color: kPrimary)),
+        ),
       );
+
+  @override
+  Widget build(BuildContext c) => Row(mainAxisSize: MainAxisSize.min, children: [
+        _round(Icons.grid_view_rounded, () => go(c, const _MenuTab())),
+        const SizedBox(width: 8),
+        _round(Icons.person_outline_rounded, () => go(c, const _AkunTab())),
+      ]);
 }
 
 class _SiswaHome extends StatelessWidget {
@@ -144,7 +247,7 @@ class _SiswaHome extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final nis = Session.nis ?? '';
-    return AppPage.named('Beranda', back: false, action: const NotifBell(), children: [
+    return AppPage.named('Beranda', back: false, action: const _HeaderActions(), children: [
       const _HomeHeader(sub: 'Semangat belajar hari ini!'),
       StreamBuilder<List<Grade>>(
         stream: FirebaseService.i.gradesFor(nis),
@@ -192,7 +295,7 @@ class _GuruHome extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) => AppPage.named('Beranda', back: false,
-          action: const NotifBell(), children: [
+          action: const _HeaderActions(), children: [
         _HomeHeader(
             sub: Session.isWaliKelas
                 ? 'Wali kelas ${Session.waliKelas}'
@@ -252,7 +355,7 @@ class _WaliHome extends StatefulWidget {
 class _WaliHomeState extends State<_WaliHome> {
   @override
   Widget build(BuildContext c) => AppPage.named('Beranda', back: false,
-          action: const NotifBell(), children: [
+          action: const _HeaderActions(), children: [
         const _HomeHeader(sub: 'Pantau perkembangan anak Anda'),
         StreamBuilder<List<ParentLink>>(
           stream: FirebaseService.i.linksForParent(Session.uid ?? ''),
@@ -395,7 +498,7 @@ class _AdminHome extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) => AppPage.named('Beranda', back: false,
-          action: const NotifBell(), children: [
+          action: const _HeaderActions(), children: [
         const _HomeHeader(sub: 'Pusat kendali sekolah'),
         StreamBuilder<List<AppUser>>(
           stream: FirebaseService.i.usersStream(),
@@ -484,7 +587,7 @@ class _KoperasiHome extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) => AppPage.named('Beranda', back: false,
-          action: const NotifBell(), children: [
+          action: const _HeaderActions(), children: [
         const _HomeHeader(sub: 'Kelola pesanan & stok koperasi'),
         StreamBuilder<List<Order>>(
           stream: FirebaseService.i.ordersStream(),
@@ -563,7 +666,7 @@ class _MenuTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) => AppPage.named('Menu', back: false,
-          action: const NotifBell(), children: [
+          action: const _HeaderActions(), children: [
         for (final item in _items())
           actionCard(
             emoji: item.$1,

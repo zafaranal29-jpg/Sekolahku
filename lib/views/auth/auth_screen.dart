@@ -6,7 +6,11 @@ import 'package:sekolahku/services/auth_service.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 
-/// Layar Masuk & Daftar.
+/// Layar Masuk & Daftar Wali Murid.
+///
+/// Tampilan mengikuti desain Stitch "SekolahKu": latar terang berpola titik,
+/// logo sekolah, badge "Portal Resmi Sekolah", form di dalam kartu putih,
+/// tombol utama navy, dan catatan akun aktif.
 ///
 /// PRD F12: hanya wali murid yang boleh mendaftar mandiri; akun role lain
 /// dibuat oleh admin sekolah.
@@ -28,7 +32,6 @@ class _AuthScreenState extends State<AuthScreen> {
   final nis = TextEditingController();
   final studentName = TextEditingController();
   String? kelas;
-
 
   @override
   void dispose() {
@@ -105,195 +108,403 @@ class _AuthScreenState extends State<AuthScreen> {
     return 'Terjadi kesalahan. Coba lagi.';
   }
 
+  Future<void> _lupaSandi() async {
+    final ctrl = TextEditingController(text: email.text.trim());
+    await showDialog<void>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: kSurface,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(kRCard)),
+        title: const Text('Lupa kata sandi',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text(
+            'Reset kata sandi dilakukan oleh admin sekolah atau wali kelas Anda. '
+            'Sampaikan email akun yang terdaftar.',
+            style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.5),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: ctrl,
+            decoration: const InputDecoration(hintText: 'Email akun'),
+          ),
+        ]),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(d),
+              child: const Text('Tutup', style: TextStyle(color: kMuted))),
+          FilledButton(
+              onPressed: () {
+                Navigator.pop(d);
+                toast(
+                    context,
+                    'Permintaan reset dikirim ke admin untuk '
+                    '${ctrl.text.trim().isEmpty ? 'akun Anda' : ctrl.text.trim()}');
+              },
+              child: const Text('Kirim')),
+        ],
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-            children: [
-              Row(children: [
-                const Emoji('🏫', size: 54),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
-                        Text('SekolahKu',
-                            style: TextStyle(
-                                fontSize: 22, fontWeight: FontWeight.w700)),
-                        Text('Satu aplikasi untuk sekolah negeri',
-                            style: TextStyle(color: kMuted, fontSize: 12)),
-                      ]),
-                ),
-              ]),
-              const SizedBox(height: 20),
-
-              // Kartu sambutan
-              GCard(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
-                      Pill('Tahun ajaran 2025/2026',
-                          bg: Colors.white24, fg: Colors.white),
-                      SizedBox(height: 10),
-                      Text('Belajar tetap offline,\nadministrasi jadi rapi.',
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 20,
-                              height: 1.3,
-                              fontWeight: FontWeight.w700)),
-                      SizedBox(height: 6),
-                      Text(
-                          'Mading, kalender, nilai, absen, catatan guru, layanan sekolah, dan koperasi.',
-                          style: TextStyle(color: Colors.white70, fontSize: 12)),
-                    ]),
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: kBg,
+      body: Stack(children: [
+        const Positioned.fill(child: CustomPaint(painter: _DotGridPainter())),
+        SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: login ? _loginBody() : _registerBody(),
               ),
-              const SizedBox(height: 6),
-
-              Card2(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                            color: kBg, borderRadius: BorderRadius.circular(16)),
-                        child: Row(children: [
-                          for (final (i, t) in ['Masuk', 'Daftar Wali'].indexed)
-                            Expanded(
-                              child: GestureDetector(
-                                onTap: () => setState(() => login = i == 0),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 180),
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 10),
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                      color: (i == 0) == login
-                                          ? kPrimary
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(12)),
-                                  child: Text(t,
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          color: (i == 0) == login
-                                              ? Colors.white
-                                              : kMuted)),
-                                ),
-                              ),
-                            ),
-                        ]),
-                      ),
-                      const SizedBox(height: 14),
-
-                      if (!login) ...[
-                        const Text('Data wali murid',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w700, fontSize: 13)),
-                        const SizedBox(height: 8),
-                        Field('Nama lengkap', controller: name),
-                        Field('Nomor HP', controller: phone),
-                        const SizedBox(height: 8),
-                        const Text('Data anak',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w700, fontSize: 13)),
-                        const SizedBox(height: 8),
-                        Field('Nama anak', controller: studentName),
-                        Field('NIS anak', controller: nis),
-                        _KelasPicker(
-                          value: kelas,
-                          onChanged: (v) => setState(() => kelas = v),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Akun & tautan anak akan diverifikasi wali kelas sebelum aktif.',
-                          style: TextStyle(color: kMuted, fontSize: 11),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-
-                      Field('Email', controller: email),
-                      Field(
-                        'Password',
-                        controller: pass,
-                        obscure: hide,
-                        suffix: IconButton(
-                          icon: Icon(
-                              hide ? Icons.visibility_off : Icons.visibility,
-                              size: 20),
-                          onPressed: () => setState(() => hide = !hide),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Btn(
-                        busy
-                            ? 'Memproses...'
-                            : (login ? 'Masuk' : 'Kirim pendaftaran'),
-                        busy ? null : submit,
-                      ),
-                      if (login)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 6),
-                          child: Text(
-                            'Akun siswa, guru, dan koperasi dibuat oleh admin sekolah.',
-                            style: TextStyle(color: kMuted, fontSize: 11),
-                          ),
-                        ),
-                    ]),
-              ),
-
-              const SizedBox(height: 8),
-              const Center(
-                child: Text('Versi 1.0 · PRD 27 November 2026',
-                    style: TextStyle(color: kMuted, fontSize: 11)),
-              ),
-            ],
+            ),
           ),
         ),
+      ]),
+    );
+  }
+
+  // ---------------------------------------------------------------- LOGIN
+  Widget _loginBody() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _LogoMark(),
+          const SizedBox(height: 16),
+          const Center(
+            child: _BadgeVerifikasi(
+                icon: Icons.verified_user_outlined,
+                text: 'Portal Resmi Sekolah'),
+          ),
+          const SizedBox(height: 18),
+          const Text('Masuk ke SekolahKu',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 25, fontWeight: FontWeight.w800, height: 1.2)),
+          const SizedBox(height: 8),
+          const Text(
+            'Pantau kehadiran, nilai, dan informasi sekolah dengan mudah dan aman.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.55),
+          ),
+          const SizedBox(height: 22),
+          Card2(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+            child: Column(children: [
+              Field(
+                'Email / NIS / NIP',
+                controller: email,
+                icon: Icons.person_outline_rounded,
+                hint: 'Contoh: 12345678 atau nama@email',
+                keyboardType: TextInputType.emailAddress,
+              ),
+              Field(
+                'Kata sandi',
+                controller: pass,
+                icon: Icons.lock_outline_rounded,
+                hint: 'Masukkan kata sandi Anda',
+                obscure: hide,
+                labelAction: GestureDetector(
+                  onTap: _lupaSandi,
+                  child: const Text('Lupa kata sandi?',
+                      style: TextStyle(
+                          color: kAccent,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700)),
+                ),
+                suffix: IconButton(
+                  icon: Icon(
+                      hide
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      size: 18,
+                      color: kMuted),
+                  onPressed: () => setState(() => hide = !hide),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Btn(busy ? 'Memproses...' : 'Masuk', busy ? null : submit,
+                  icon: Icons.arrow_forward_rounded),
+              const SizedBox(height: 4),
+              SizedBox(
+                height: 50,
+                child: OutlinedButton.icon(
+                  onPressed: () => setState(() => login = false),
+                  icon: const Icon(Icons.people_outline_rounded, size: 18),
+                  label: const Text('Daftar sebagai Wali Murid',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 13)),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: kLavenderBg,
+                    foregroundColor: kPrimary,
+                    side: BorderSide.none,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(kRField)),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const _NoteRow(
+                  text: 'Hanya akun berstatus Aktif yang dapat masuk.'),
+            ]),
+          ),
+          const SizedBox(height: 18),
+          const Text('SekolahKu v1.0 · PRD 27 November 2026',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: kMuted, fontSize: 10.5)),
+        ],
+      );
+
+  // -------------------------------------------------------------- REGISTER
+  Widget _registerBody() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            Material(
+              color: kSurface,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: const BorderSide(color: kLine)),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => setState(() => login = true),
+                child: const SizedBox(
+                    width: 38,
+                    height: 38,
+                    child: Icon(Icons.arrow_back_rounded, size: 19)),
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text('Daftar Wali Murid',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+            ),
+          ]),
+          const SizedBox(height: 18),
+          const _BadgeVerifikasi(
+              icon: Icons.waving_hand_outlined, text: 'Selamat Datang'),
+          const SizedBox(height: 14),
+          const Text('SekolahKu — Portal Orang Tua',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          const Text(
+            'Lengkapi data diri Anda untuk terhubung dengan kelas putra-putri Anda.',
+            style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.5),
+          ),
+          const SizedBox(height: 20),
+          Card2(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+            child: Column(children: [
+              Field('Nama lengkap',
+                  controller: name,
+                  icon: Icons.badge_outlined,
+                  hint: 'Sesuai akta / kartu keluarga'),
+              Field('Nomor HP / WhatsApp',
+                  controller: phone,
+                  icon: Icons.phone_outlined,
+                  hint: '08xxxxxxxxxx',
+                  keyboardType: TextInputType.phone),
+              Field('Email',
+                  controller: email,
+                  icon: Icons.mail_outline_rounded,
+                  hint: 'nama@email.com',
+                  keyboardType: TextInputType.emailAddress),
+              Field('Kata sandi',
+                  controller: pass,
+                  icon: Icons.lock_outline_rounded,
+                  hint: 'Minimal 6 karakter',
+                  obscure: hide,
+                  suffix: IconButton(
+                    icon: Icon(
+                        hide
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 18,
+                        color: kMuted),
+                    onPressed: () => setState(() => hide = !hide),
+                  )),
+              const Padding(
+                padding: EdgeInsets.only(top: 4, bottom: 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('DATA ANAK', style: kMicro),
+                ),
+              ),
+              Field('Nama anak',
+                  controller: studentName,
+                  icon: Icons.school_outlined,
+                  hint: 'Sesuai data sekolah'),
+              Field('NIS anak',
+                  controller: nis,
+                  icon: Icons.numbers_rounded,
+                  hint: 'Contoh: 2526001',
+                  keyboardType: TextInputType.number),
+              _KelasPicker(
+                value: kelas,
+                onChanged: (v) => setState(() => kelas = v),
+              ),
+              const SizedBox(height: 6),
+              const _NoteRow(
+                  text:
+                      'Akun wali murid akan diverifikasi oleh Wali Kelas sebelum aktif.'),
+              const SizedBox(height: 14),
+              Btn(busy ? 'Mengirim...' : 'Daftar Sekarang', busy ? null : submit,
+                  icon: Icons.arrow_forward_rounded),
+              const SizedBox(height: 2),
+              TextButton(
+                onPressed: () => setState(() => login = true),
+                child: const Text('Sudah punya akun? Masuk',
+                    style: TextStyle(
+                        color: kPrimary,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700)),
+              ),
+            ]),
+          ),
+        ],
+      );
+}
+
+/// Logo sekolah: kotak putih membulat dengan monogram navy.
+class _LogoMark extends StatelessWidget {
+  const _LogoMark();
+  @override
+  Widget build(BuildContext c) => Center(
+        child: Column(children: [
+          Container(
+            width: 70,
+            height: 70,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                color: kSurface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: kLine),
+                boxShadow: [
+                  BoxShadow(
+                      color: kPrimary.withValues(alpha: .10),
+                      blurRadius: 18,
+                      offset: const Offset(0, 8))
+                ]),
+            child: const Icon(Icons.school_rounded, size: 34, color: kPrimary),
+          ),
+          const SizedBox(height: 10),
+          const Text('SEKOLAHKU',
+              style: TextStyle(
+                  fontSize: 11,
+                  letterSpacing: 2.4,
+                  fontWeight: FontWeight.w800,
+                  color: kPrimary)),
+        ]),
+      );
+}
+
+/// Badge pill amber (Portal Resmi Sekolah / Selamat Datang).
+class _BadgeVerifikasi extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  const _BadgeVerifikasi({required this.icon, required this.text});
+  @override
+  Widget build(BuildContext c) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+            color: kAmberBg, borderRadius: BorderRadius.circular(kRPill)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 14, color: kAmber),
+          const SizedBox(width: 6),
+          Text(text,
+              style: const TextStyle(
+                  color: kAmber, fontSize: 11, fontWeight: FontWeight.w700)),
+        ]),
+      );
+}
+
+/// Baris catatan berlatar lavender.
+class _NoteRow extends StatelessWidget {
+  final String text;
+  const _NoteRow({required this.text});
+  @override
+  Widget build(BuildContext c) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+            color: kLavenderBg, borderRadius: BorderRadius.circular(12)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.info_outline_rounded, size: 15, color: kMuted),
+          const SizedBox(width: 8),
+          Expanded(
+              child: Text(text,
+                  style: const TextStyle(
+                      color: kMuted, fontSize: 11, height: 1.45))),
+        ]),
       );
 }
 
 class _KelasPicker extends StatelessWidget {
   final String? value;
   final ValueChanged<String?> onChanged;
-  const _KelasPicker({
-    required this.value,
-    required this.onChanged,
-  });
+  const _KelasPicker({required this.value, required this.onChanged});
 
   @override
   Widget build(BuildContext c) => StreamBuilder<List<SchoolClass>>(
         stream: FirebaseService.i.classesStream(),
         builder: (c, snap) {
-          final names = (snap.data ?? [])
+          final items = (snap.data ?? [])
               .map((e) => e.nama)
               .where((e) => e.isNotEmpty)
               .toList();
           // Tanpa kelas di Firestore, dropdown dibiarkan kosong + petunjuk
           // (jangan pakai daftar kelas karangan).
-          final items = names;
           final current = items.contains(value) ? value : null;
           return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: DropdownButtonFormField<String>(
-              initialValue: current,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: 'Kelas anak',
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    borderSide: const BorderSide(color: Color(0xFFE6E3F5))),
-              ),
-              items: [
-                for (final k in items)
-                  DropdownMenuItem(value: k, child: Text(k)),
-              ],
-              onChanged: onChanged,
-            ),
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('KELAS ANAK', style: kMicro),
+                  const SizedBox(height: 6),
+                  DropdownButtonFormField<String>(
+                    initialValue: current,
+                    isExpanded: true,
+                    style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                        color: kInk),
+                    decoration: const InputDecoration(
+                      hintText: 'Pilih kelas',
+                      isDense: true,
+                      contentPadding:
+                          EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+                    ),
+                    items: [
+                      for (final k in items)
+                        DropdownMenuItem(value: k, child: Text(k)),
+                    ],
+                    onChanged: onChanged,
+                  ),
+                ]),
           );
         },
       );
+}
+
+/// Pola titik halus di latar, mengikuti kanvas desain.
+class _DotGridPainter extends CustomPainter {
+  const _DotGridPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()..color = const Color(0xFFE3E8F0);
+    const gap = 22.0;
+    for (double y = 12; y < size.height; y += gap) {
+      for (double x = 12; x < size.width; x += gap) {
+        canvas.drawCircle(Offset(x, y), 1, p);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_) => false;
 }

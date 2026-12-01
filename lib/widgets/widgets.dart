@@ -12,7 +12,15 @@ class GCard extends StatelessWidget {
   Widget build(BuildContext c) => Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: padding,
-      decoration: BoxDecoration(gradient: gradient, borderRadius: BorderRadius.circular(24)),
+      decoration: BoxDecoration(
+          gradient: gradient,
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: [
+            BoxShadow(
+                color: kPrimary.withValues(alpha: .18),
+                blurRadius: 18,
+                offset: const Offset(0, 8))
+          ]),
       child: child);
 }
 
@@ -22,18 +30,18 @@ class Card2 extends StatelessWidget {
   final Color color;
   final VoidCallback? onTap;
   final Color? border;
-  const Card2({super.key, required this.child, this.padding = const EdgeInsets.all(14),
-    this.color = Colors.white, this.onTap, this.border});
+  const Card2({super.key, required this.child, this.padding = const EdgeInsets.all(16),
+    this.color = kSurface, this.onTap, this.border});
   @override
   Widget build(BuildContext c) => Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
           color: color,
           shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: border == null ? BorderSide.none : BorderSide(color: border!, width: 2)),
+              borderRadius: BorderRadius.circular(kRCard),
+              side: BorderSide(color: border ?? kLine, width: border == null ? 1 : 1.6)),
           child: InkWell(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(kRCard),
               onTap: onTap,
               child: Padding(padding: padding, child: child))));
 }
@@ -42,12 +50,30 @@ class Emoji extends StatelessWidget {
   final String e;
   final Color bg;
   final double size;
-  const Emoji(this.e, {super.key, this.bg = kSoft, this.size = 52});
+  const Emoji(this.e, {super.key, this.bg = kSoft, this.size = 46});
   @override
   Widget build(BuildContext c) => Container(
       width: size, height: size, alignment: Alignment.center,
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(size * .3)),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(size * .32)),
       child: Text(e, style: TextStyle(fontSize: size * .5)));
+}
+
+/// Tile ikon Material berlatar lembut — varian resmi design system baru.
+class IconTile extends StatelessWidget {
+  final IconData icon;
+  final double size;
+  final Color bg;
+  final Color fg;
+  const IconTile(this.icon,
+      {super.key, this.size = 44, this.bg = kSoft, this.fg = kPrimary});
+  @override
+  Widget build(BuildContext c) => Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+          color: bg, borderRadius: BorderRadius.circular(size * .32)),
+      child: Icon(icon, size: size * .46, color: fg));
 }
 
 class Pill extends StatelessWidget {
@@ -72,18 +98,30 @@ class Pill extends StatelessWidget {
   @override
   Widget build(BuildContext c) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
-      child: Text(t, style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w700)));
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(kRPill)),
+      child: Text(t,
+          style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w700)));
 }
 
 class Btn extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
   final bool outlined;
-  const Btn(this.label, this.onTap, {super.key, this.outlined = false});
+  final IconData? icon;
+  const Btn(this.label, this.onTap,
+      {super.key, this.outlined = false, this.icon});
   @override
   Widget build(BuildContext c) {
-    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(18));
+    final shape =
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(kRField));
+    final child = Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      Text(label,
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+      if (icon != null) ...[
+        const SizedBox(width: 8),
+        Icon(icon, size: 18),
+      ],
+    ]);
     return Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: SizedBox(
@@ -91,13 +129,18 @@ class Btn extends StatelessWidget {
             child: outlined
                 ? OutlinedButton(
                     style: OutlinedButton.styleFrom(
-                        shape: shape, foregroundColor: kPrimary, side: const BorderSide(color: kPrimary)),
+                        shape: shape,
+                        backgroundColor: kSurface,
+                        foregroundColor: kPrimary,
+                        side: const BorderSide(color: kLine, width: 1.4)),
                     onPressed: onTap,
-                    child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)))
+                    child: child)
                 : FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: kPrimary, shape: shape),
+                    style: FilledButton.styleFrom(
+                        backgroundColor: onTap == null ? kMuted : kPrimary,
+                        shape: shape),
                     onPressed: onTap,
-                    child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)))));
+                    child: child)));
   }
 }
 
@@ -107,19 +150,49 @@ class Field extends StatelessWidget {
   final bool obscure;
   final int maxLines;
   final Widget? suffix;
+  final IconData? icon;
+  final String? hint;
+  final Widget? labelAction;
   final void Function(String)? onChanged;
-  const Field(this.label, {super.key, this.controller, this.obscure = false,
-    this.maxLines = 1, this.suffix, this.onChanged});
+  final TextInputType? keyboardType;
+  const Field(this.label,
+      {super.key,
+      this.controller,
+      this.obscure = false,
+      this.maxLines = 1,
+      this.suffix,
+      this.icon,
+      this.hint,
+      this.labelAction,
+      this.onChanged,
+      this.keyboardType});
   @override
   Widget build(BuildContext c) => Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: TextField(
-          controller: controller, obscureText: obscure, maxLines: maxLines, onChanged: onChanged,
-          decoration: InputDecoration(
-              labelText: label, filled: true, fillColor: Colors.white, suffixIcon: suffix,
-              border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide: const BorderSide(color: Color(0xFFE6E3F5))))));
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(label.toUpperCase(), style: kMicro)),
+          if (labelAction != null) labelAction!,
+        ]),
+        const SizedBox(height: 6),
+        TextField(
+            controller: controller,
+            obscureText: obscure,
+            maxLines: maxLines,
+            onChanged: onChanged,
+            keyboardType: keyboardType,
+            style:
+                const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+            decoration: InputDecoration(
+                hintText: hint,
+                fillColor: kField,
+                prefixIcon:
+                    icon == null ? null : Icon(icon, size: 18, color: kMuted),
+                suffixIcon: suffix,
+                isDense: true,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 15))),
+      ]));
 }
 
 class H extends StatelessWidget {
@@ -131,10 +204,15 @@ class H extends StatelessWidget {
   Widget build(BuildContext c) => Padding(
       padding: const EdgeInsets.only(top: 10, bottom: 10),
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text(t, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+        Text(t,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         if (more != null)
           GestureDetector(onTap: onMore,
-              child: Text(more!, style: const TextStyle(color: kPrimary, fontWeight: FontWeight.w500))),
+              child: Text(more!,
+                  style: const TextStyle(
+                      color: kAccent,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12))),
       ]));
 }
 
@@ -154,8 +232,13 @@ class Chips extends StatelessWidget {
                   label: Text(items[i]),
                   selected: i == selected,
                   showCheckmark: false,
+                  backgroundColor: kSurface,
                   selectedColor: kPrimary,
-                  labelStyle: TextStyle(color: i == selected ? Colors.white : kInk, fontWeight: FontWeight.w500),
+                  side: const BorderSide(color: kLine),
+                  labelStyle: TextStyle(
+                      color: i == selected ? Colors.white : kMuted,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12),
                   shape: const StadiumBorder(),
                   onSelected: (_) => onSelect(i)))
       ]));
@@ -179,29 +262,45 @@ class AppPage extends StatelessWidget {
       this.back = true});
   @override
   Widget build(BuildContext c) => Scaffold(
+      backgroundColor: kBg,
       floatingActionButton: fab,
       body: SafeArea(
           child: Column(children: [
         Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 6),
             child: SizedBox(
-                height: 44,
+                height: 52,
                 child: Stack(alignment: Alignment.center, children: [
-                  Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                  Text(title,
+                      style: const TextStyle(
+                          fontSize: 19, fontWeight: FontWeight.w800)),
                   if (back && Navigator.canPop(c))
                     Align(
                         alignment: Alignment.centerLeft,
                         child: Material(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(14),
+                            color: kSurface,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                side: const BorderSide(color: kLine)),
                             child: InkWell(
                                 borderRadius: BorderRadius.circular(14),
                                 onTap: () => Navigator.maybePop(c),
-                                child: const SizedBox(width: 44, height: 44, child: Icon(Icons.chevron_left))))),
-                  if (action != null) Align(alignment: Alignment.centerRight, child: action),
+                                child: const SizedBox(
+                                    width: 40,
+                                    height: 40,
+                                    child: Icon(Icons.arrow_back_rounded,
+                                        size: 20))))),
+                  if (action != null)
+                    Align(alignment: Alignment.centerRight, child: action),
                 ]))),
-        Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 20), children: children)),
-        if (bottom != null) Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), child: bottom),
+        Expanded(
+            child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                children: children)),
+        if (bottom != null)
+          Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+              child: bottom),
       ])));
 }
 
@@ -211,8 +310,9 @@ class AppPage extends StatelessWidget {
 Widget fabAdd(VoidCallback f) => FloatingActionButton(
     heroTag: null,
     backgroundColor: kPrimary,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     onPressed: f,
-    child: const Icon(Icons.add, color: Colors.white));
+    child: const Icon(Icons.add_rounded, color: Colors.white));
 
 class Timeline extends StatelessWidget {
   final List<(String, String, bool)> steps;
@@ -223,10 +323,17 @@ class Timeline extends StatelessWidget {
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Column(children: [
               CircleAvatar(
-                  radius: 14,
+                  radius: 13,
                   backgroundColor: steps[i].$3 ? kPrimary : kSoft,
-                  child: steps[i].$3 ? const Icon(Icons.check, size: 16, color: Colors.white) : null),
-              if (i < steps.length - 1) Container(width: 3, height: 34, color: steps[i].$3 ? kPrimary : kSoft),
+                  child: steps[i].$3
+                      ? const Icon(Icons.check_rounded,
+                          size: 15, color: Colors.white)
+                      : null),
+              if (i < steps.length - 1)
+                Container(
+                    width: 2,
+                    height: 34,
+                    color: steps[i].$3 ? kPrimary : kLine),
             ]),
             const SizedBox(width: 12),
             Expanded(
@@ -285,7 +392,9 @@ Widget infoRow(String e, Color bg, String title, String sub, {Widget? trailing, 
       const SizedBox(width: 12),
       Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        Text(title,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+        const SizedBox(height: 2),
         Text(sub, style: const TextStyle(color: kMuted, fontSize: 12)),
       ])),
       if (trailing != null) trailing,
@@ -322,11 +431,16 @@ class MiniBars extends StatelessWidget {
 Widget statBox(String n, String label, Color bg) => Expanded(
     child: Container(
         margin: const EdgeInsets.all(4),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+            color: kSurface,
+            borderRadius: BorderRadius.circular(kRCard),
+            border: Border.all(color: kLine)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(n, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-          Text(label, style: const TextStyle(color: kMuted, fontSize: 12)),
+          Text(n,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 2),
+          Text(label, style: const TextStyle(color: kMuted, fontSize: 11.5)),
         ])));
 
 /// Keadaan kosong yang ramah.
@@ -339,11 +453,17 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext c) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
         child: Column(children: [
-          Text(emoji, style: const TextStyle(fontSize: 44)),
-          const SizedBox(height: 10),
+          Container(
+              width: 66,
+              height: 66,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: kSoft, borderRadius: BorderRadius.circular(22)),
+              child: Text(emoji, style: const TextStyle(fontSize: 30))),
+          const SizedBox(height: 12),
           Text(title,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontWeight: FontWeight.w700)),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
           if (sub != null) ...[
             const SizedBox(height: 4),
             Text(sub!,
@@ -392,12 +512,15 @@ Widget actionCard({
         const SizedBox(width: 12),
         Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(title,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+          const SizedBox(height: 2),
           Text(sub,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: kMuted, fontSize: 12)),
         ])),
-        if (trailing != null) trailing,
+        trailing ??
+            const Icon(Icons.chevron_right_rounded, size: 20, color: kMuted),
       ]),
     );

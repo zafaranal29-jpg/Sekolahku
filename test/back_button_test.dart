@@ -27,17 +27,17 @@ void main() {
     ));
 
     // Halaman akar (tab): tidak ada tombol kembali.
-    expect(find.byIcon(Icons.chevron_left), findsNothing);
+    expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
 
     // Setelah ditumpuk sebagai halaman baru: tombol kembali muncul.
     await tester.tap(find.text('buka'));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.chevron_left), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
 
     // Tombol kembali berfungsi.
-    await tester.tap(find.byIcon(Icons.chevron_left));
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
     await tester.pumpAndSettle();
     expect(find.text('buka'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_left), findsNothing);
+    expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
   });
 }
