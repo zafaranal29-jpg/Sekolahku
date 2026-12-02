@@ -16,7 +16,7 @@ const kSurface = Color(0xFFFFFFFF);
 const kInk = Color(0xFF0F172A);
 const kMuted = Color(0xFF6B7A90);
 const kLine = Color(0xFFE5E9F0); // garis kartu / field
-const kField = Color(0xFFF2F4F8); // isian field
+const kField = Color(0xFFEDF2FB); // isian field (biru sangat lembut, ikut Stitch)
 
 const kSoft = Color(0xFFEAF1FB); // biru sangat lembut (chip halus)
 const kGreen = Color(0xFF16A34A);

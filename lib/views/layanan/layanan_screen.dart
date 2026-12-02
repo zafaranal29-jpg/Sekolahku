@@ -10,13 +10,12 @@ import 'package:sekolahku/views/layanan/pengaduan_screen.dart';
 /// Pusat layanan sekolah: pengaduan fasilitas, aspirasi anonim, dan
 /// lost & found. Mengikuti kartu hero navy pada desain "Layanan Siswa".
 class LayananScreen extends StatelessWidget {
-  final bool asTab;
-  const LayananScreen({super.key, this.asTab = true});
+  const LayananScreen({super.key});
 
   @override
   Widget build(BuildContext c) => AppPage.named(
         'Layanan',
-        back: !asTab,
+        back: true,
         children: [
           GCard(
             padding: const EdgeInsets.all(18),

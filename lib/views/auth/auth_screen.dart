@@ -252,10 +252,6 @@ class _AuthScreenState extends State<AuthScreen> {
                   text: 'Hanya akun berstatus Aktif yang dapat masuk.'),
             ]),
           ),
-          const SizedBox(height: 18),
-          const Text('SekolahKu v1.0 · PRD 27 November 2026',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: kMuted, fontSize: 10.5)),
         ],
       );
 

@@ -712,7 +712,7 @@ class _MenuTab extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext c) => AppPage.named('Menu', back: false,
+  Widget build(BuildContext c) => AppPage.named('Menu', back: true,
           action: const _HeaderActions(), children: [
         for (final item in _items())
           actionCard(
@@ -754,7 +754,7 @@ class _AkunTab extends StatelessWidget {
     final initial = Session.name.isEmpty
         ? '?'
         : Session.name.trim().characters.first.toUpperCase();
-    return AppPage.named('Profil', back: false, children: [
+    return AppPage.named('Profil', back: true, children: [
       GCard(
         child: Row(children: [
           Container(
@@ -831,14 +831,9 @@ class _AkunTab extends StatelessWidget {
       tileCard(
         icon: Icons.info_outline_rounded,
         title: 'Tentang aplikasi',
-        sub: 'SekolahKu v1.0 · PRD 27 November 2026',
+        sub: 'Versi aplikasi & info sekolah',
         bg: kSoft,
-        onTap: () => showAboutDialog(
-          context: c,
-          applicationName: 'SekolahKu',
-          applicationVersion: '1.0',
-          applicationLegalese: 'Aplikasi manajemen sekolah · TA 2025/2026',
-        ),
+        onTap: () => _tentangApp(c),
       ),
       const SizedBox(height: 14),
       Btn('Keluar', () async {
@@ -847,14 +842,57 @@ class _AkunTab extends StatelessWidget {
           Navigator.pushNamedAndRemoveUntil(c, '/auth', (r) => false);
         }
       }, outlined: true),
-      const SizedBox(height: 4),
-      const Center(
-        child: Text('SekolahKu v1.0 · PRD 27 November 2026',
-            style: TextStyle(color: kMuted, fontSize: 10.5)),
-      ),
     ]);
   }
 }
+
+/// Dialog "Tentang aplikasi" versi kita sendiri — tanpa halaman lisensi
+/// bawaan Flutter (isi lisensi package tidak relevan buat pengguna sekolah).
+Future<void> _tentangApp(BuildContext c) => showDialog(
+      context: c,
+      builder: (d) => AlertDialog(
+        backgroundColor: kSurface,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(kRCard)),
+        titlePadding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
+        contentPadding: const EdgeInsets.fromLTRB(22, 12, 22, 0),
+        actionsPadding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+        title: Row(children: [
+          Container(
+              width: 42,
+              height: 42,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: kSoft, borderRadius: BorderRadius.circular(13)),
+              child: const Icon(Icons.school_rounded, color: kPrimary, size: 22)),
+          const SizedBox(width: 12),
+          const Expanded(
+              child: Text('SekolahKu',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17))),
+        ]),
+        content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                  'Mading, kalender, nilai, absensi, layanan, dan koperasi '
+                  'sekolah dalam satu aplikasi.',
+                  style:
+                      TextStyle(color: kMuted, fontSize: 12.5, height: 1.5)),
+              const SizedBox(height: 14),
+              kv('Versi', '1.0'),
+              kv('Tahun ajaran', '2025/2026'),
+              kv('Sekolah', 'SMP–SMA SekolahKu · Bekasi'),
+            ]),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(d),
+              child: const Text('Tutup',
+                  style: TextStyle(
+                      color: kPrimary, fontWeight: FontWeight.w800))),
+        ],
+      ),
+    );
 
 // =====================================================================
 // KOMPONEN KECIL
