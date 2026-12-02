@@ -54,24 +54,23 @@ void main() {
     expect(scroll.position.pixels, pixels);
     expect(t.getTopLeft(find.text('Produk 0').first).dy, yKartu);
 
-    // Popup muncul dengan isi yang diminta.
-    expect(find.text('Ditambahkan ke keranjang'), findsOneWidget);
-    expect(find.text('1 item'), findsOneWidget);
-    expect(find.text('Rp 5.000'), findsWidgets);
+    // Popup: pil navy ringkas berisi jumlah + total (tanpa kartu putih).
+    final pil = find.byKey(const Key('cart-toast'));
+    expect(pil, findsOneWidget);
+    expect(
+        find.descendant(of: pil, matching: find.text('1 item · Rp 5.000')),
+        findsOneWidget);
 
     // Popup melayang DI ATAS bar keranjang sticky, bukan menutupinya.
     await t.pump(const Duration(milliseconds: 300));
-    final popup = t.getRect(find.text('Ditambahkan ke keranjang'));
+    final popup = t.getRect(pil);
     final bar = t.getRect(find.text('Keranjang'));
     expect(popup.bottom, lessThanOrEqualTo(bar.top));
-
-    // Animasi masuk selesai.
-    expect(find.text('Ditambahkan ke keranjang'), findsOneWidget);
 
     // Hilang sendiri setelah ±2 detik.
     await t.pump(const Duration(seconds: 2));
     await t.pump(const Duration(milliseconds: 400));
-    expect(find.text('Ditambahkan ke keranjang'), findsNothing);
+    expect(find.byKey(const Key('cart-toast')), findsNothing);
   });
 
   testWidgets('tap + berulang cepat mengganti popup, tidak menumpuk',
@@ -86,16 +85,18 @@ void main() {
     await t.tap(plus);
     await t.pump(const Duration(milliseconds: 80));
 
-    // Selalu hanya satu popup, dan angkanya sudah 3 item.
-    expect(find.text('Ditambahkan ke keranjang'), findsOneWidget);
-    expect(find.text('3 item'), findsOneWidget);
+    // Tiga tap jatuh di tiga produk berbeda (kartu yang sudah dipesan
+    // berganti jadi tombol −/+), jadi popup menampilkan 3 item:
+    // 5.000 + 6.000 + 7.000.
+    expect(find.byKey(const Key('cart-toast')), findsOneWidget);
+    expect(find.text('3 item · Rp 18.000'), findsWidgets);
 
-    // Bar keranjang sticky menampilkan total yang sama.
-    expect(find.textContaining('3 item ·'), findsOneWidget);
+    // Bar keranjang sticky menampilkan jumlah yang sama (bar + pil = 2).
+    expect(find.textContaining('3 item ·'), findsNWidgets(2));
 
     await t.pump(const Duration(seconds: 3));
     await t.pump(const Duration(milliseconds: 400));
-    expect(find.text('Ditambahkan ke keranjang'), findsNothing);
+    expect(find.byKey(const Key('cart-toast')), findsNothing);
   });
 
   testWidgets('popup ikut hilang saat layar ditinggalkan', (t) async {
@@ -104,11 +105,11 @@ void main() {
     await t.tap(find.byIcon(Icons.add_rounded).hitTestable().first);
     await t.pump();
     await t.pump(const Duration(milliseconds: 300));
-    expect(find.text('Ditambahkan ke keranjang'), findsOneWidget);
+    expect(find.byKey(const Key('cart-toast')), findsOneWidget);
 
     // Pindah layar sebelum 2 detik: OverlayEntry harus dilepas di dispose.
     await t.pumpWidget(const MaterialApp(home: SizedBox()));
     await t.pump();
-    expect(find.text('Ditambahkan ke keranjang'), findsNothing);
+    expect(find.byKey(const Key('cart-toast')), findsNothing);
   });
 }

@@ -77,4 +77,67 @@ void main() {
     expect(find.text('Keluar dari aplikasi?'), findsOneWidget);
     expect(find.text('Batal'), findsOneWidget);
   });
+
+  testWidgets('Toggle preferensi langsung berubah saat disentuh',
+      (tester) async {
+    await pumpProfil(tester);
+
+    // Semua preferensi default menyala.
+    final saklar = find.byType(Switch);
+    expect(saklar, findsWidgets);
+    expect(tester.widget<Switch>(saklar.first).value, isTrue);
+
+    await tester.tap(saklar.first);
+    // Satu frame saja: switch harus sudah berubah, tanpa menunggu Firestore.
+    await tester.pump();
+    expect(tester.widget<Switch>(saklar.first).value, isFalse,
+        reason: 'switch wajib langsung ikut berubah (optimistis)');
+
+    // Balik lagi.
+    await tester.tap(saklar.first);
+    await tester.pump();
+    expect(tester.widget<Switch>(saklar.first).value, isTrue);
+  });
+
+  testWidgets('Toggle tidak balik sendiri saat stream kirim objek user baru',
+      (tester) async {
+    tester.view.physicalSize = const Size(1170, 7800);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    // Widget pembungkus yang bisa memaksa rebuild dengan instance AppUser
+    // baru (persis seperti StreamBuilder saat dokumen datang lagi).
+    final rebuild = ValueNotifier<int>(0);
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(),
+      home: ValueListenableBuilder<int>(
+        valueListenable: rebuild,
+        builder: (c, _, __) => ProfilScreen(
+          user: AppUser(
+            uid: siswa.uid,
+            email: siswa.email,
+            name: siswa.name,
+            role: siswa.role,
+            active: siswa.active,
+            nis: siswa.nis,
+            kelas: siswa.kelas,
+          ),
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final saklar = find.byType(Switch).first;
+    expect(tester.widget<Switch>(saklar).value, isTrue);
+    await tester.tap(saklar);
+    await tester.pump();
+    expect(tester.widget<Switch>(saklar).value, isFalse);
+
+    // Dokumen user "datang lagi" dengan nilai lama: pilihan user bertahan.
+    rebuild.value++;
+    await tester.pump();
+    expect(tester.widget<Switch>(saklar).value, isFalse,
+        reason: 'pilihan user tidak boleh di-reset oleh emit stream');
+  });
 }

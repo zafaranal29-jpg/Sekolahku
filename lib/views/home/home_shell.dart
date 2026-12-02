@@ -100,6 +100,16 @@ class _HomeShellState extends State<HomeShell> {
   /// tersembunyi di dalam IndexedStack).
   final Set<int> _pernahDibuka = <int>{};
 
+  /// Dinaikkan tiap kali tab dipilih: semua animasi masuk di layar itu
+  /// diputar ulang (lihat [AnimReplay]).
+  final ValueNotifier<int> _pulse = ValueNotifier<int>(0);
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final tabs = _tabs;
@@ -107,17 +117,71 @@ class _HomeShellState extends State<HomeShell> {
     _pernahDibuka.add(index);
     return Scaffold(
       backgroundColor: kBg,
-      body: IndexedStack(index: index, children: [
-        for (var i = 0; i < tabs.length; i++)
-          _pernahDibuka.contains(i) ? tabs[i].page : const SizedBox.shrink(),
-      ]),
+      body: AnimReplay(
+        pulse: _pulse,
+        child: IndexedStack(index: index, children: [
+          for (var i = 0; i < tabs.length; i++)
+            _pernahDibuka.contains(i)
+                // Tiap tab dapat animasi masuk sendiri, diputar ulang tiap
+                // kali tabnya dipilih (bukan cuma saat pertama dibangun).
+                ? _TabMasuk(aktif: index == i, child: tabs[i].page)
+                : const SizedBox.shrink(),
+        ]),
+      ),
       bottomNavigationBar: _BottomBar(
         tabs: tabs,
         index: index,
-        onTap: (i) => setState(() => tab = i),
+        onTap: (i) {
+          setState(() => tab = i);
+          _pulse.value++; // putar ulang animasi masuk tab ini
+        },
       ),
     );
   }
+}
+
+/// Bungkus isi tab dengan fade + geser tipis yang diputar ulang tiap kali
+/// tabnya jadi aktif. State halaman tetap hidup (IndexedStack), cuma
+/// animasinya yang di-restart.
+class _TabMasuk extends StatefulWidget {
+  const _TabMasuk({required this.aktif, required this.child});
+  final bool aktif;
+  final Widget child;
+
+  @override
+  State<_TabMasuk> createState() => _TabMasukState();
+}
+
+class _TabMasukState extends State<_TabMasuk>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 300))
+    ..forward();
+  late final Animation<double> _t =
+      CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
+
+  @override
+  void didUpdateWidget(covariant _TabMasuk lama) {
+    super.didUpdateWidget(lama);
+    if (widget.aktif && !lama.aktif) _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) => FadeTransition(
+        opacity: _t,
+        child: SlideTransition(
+          position: Tween<Offset>(
+                  begin: const Offset(0, .022), end: Offset.zero)
+              .animate(_t),
+          child: widget.child,
+        ),
+      );
 }
 
 /// Bilah navigasi bawah dengan pil yang meluncur halus antar tab.

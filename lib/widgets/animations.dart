@@ -13,6 +13,23 @@ class Anim {
   static const lambat = Duration(milliseconds: 420);
 }
 
+/// Penanda "putar ulang animasi masuk" untuk semua layar di bawahnya.
+///
+/// Shell menaikkan [pulse] tiap kali sebuah tab dipilih, jadi animasi masuk
+/// (fade/naik, kilau kartu, angka berjalan) main lagi — bukan cuma saat
+/// halaman pertama kali dibangun lalu diam selamanya di dalam IndexedStack.
+class AnimReplay extends InheritedNotifier<ValueNotifier<int>> {
+  const AnimReplay({
+    super.key,
+    required ValueNotifier<int> pulse,
+    required super.child,
+  }) : super(notifier: pulse);
+
+  /// Nilai pulse saat ini; 0 kalau tidak ada shell di atasnya.
+  static int of(BuildContext c) =>
+      c.dependOnInheritedWidgetOfExactType<AnimReplay>()?.notifier?.value ?? 0;
+}
+
 /// Anak list yang muncul bertahap (fade + naik), urutannya berdasar [index].
 /// Dipakai untuk kartu beranda, mading, nilai, dan produk.
 class FadeSlideIn extends StatefulWidget {
@@ -42,6 +59,17 @@ class _FadeSlideInState extends State<FadeSlideIn>
   late final AnimationController _c = AnimationController(
       vsync: this, duration: Anim.lambat)
     ..forward();
+
+  int _pulse = -1;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Tab dipilih lagi → animasi masuk diputar dari awal.
+    final p = AnimReplay.of(context);
+    if (_pulse != -1 && p != _pulse) _c.forward(from: 0);
+    _pulse = p;
+  }
 
   @override
   void dispose() {
@@ -101,6 +129,16 @@ class _AnimatedCountState extends State<AnimatedCount>
   late final AnimationController _c = AnimationController(
       vsync: this, duration: widget.duration)
     ..forward();
+
+  int _pulse = -1;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final p = AnimReplay.of(context);
+    if (_pulse != -1 && p != _pulse) _c.forward(from: 0);
+    _pulse = p;
+  }
 
   @override
   void didUpdateWidget(AnimatedCount old) {
@@ -189,6 +227,8 @@ class _SheenSweepState extends State<SheenSweep>
   late final AnimationController _c =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
 
+  int _pulse = -1;
+
   @override
   void initState() {
     super.initState();
@@ -196,6 +236,15 @@ class _SheenSweepState extends State<SheenSweep>
       if (!mounted) return;
       widget.repeat ? _c.repeat() : _c.forward();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final p = AnimReplay.of(context);
+    // Kilau sekali-jalan ikut disapu ulang saat tabnya dibuka lagi.
+    if (_pulse != -1 && p != _pulse && !widget.repeat) _c.forward(from: 0);
+    _pulse = p;
   }
 
   @override

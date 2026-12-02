@@ -325,81 +325,175 @@ Future<void> _refreshMe() async {
   if (fresh != null) Session.user = fresh;
 }
 
-void _namaDialog(BuildContext c, AppUser u) {
-  final ctrl = TextEditingController(text: u.name);
+/// Dialog isian yang ringkas & mendatar: label di kiri, kolom di kanan,
+/// tombol dalam satu baris. AlertDialog bawaan menumpuk judul + label + kolom
+/// + tombol ke bawah, jadi di layar HP terlihat tinggi dan sempit.
+void _dialogIsian(
+  BuildContext c, {
+  required String judul,
+  required String label,
+  required TextEditingController ctrl,
+  required IconData ikon,
+  required String hint,
+  required Future<void> Function(String nilai) simpan,
+  String? catatan,
+  TextInputType? keyboardType,
+  int minPanjang = 0,
+}) {
   showDialog(
     context: c,
-    builder: (d) => AlertDialog(
+    builder: (d) => Dialog(
       backgroundColor: kSurface,
-      shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(kRCard)),
-      title: const Text('Nama tampilan',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-      content: Field('Nama lengkap', controller: ctrl, icon: Icons.person_outline_rounded),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(d),
-            child: const Text('Batal',
-                style: TextStyle(color: kMuted, fontWeight: FontWeight.w700))),
-        TextButton(
-            onPressed: () async {
-              final v = ctrl.text.trim();
-              if (v.length < 3) {
-                toast(c, 'Nama minimal 3 karakter');
-                return;
-              }
-              await FirebaseService.i.updateProfile(uid: u.uid, name: v);
-              await _refreshMe();
-              if (d.mounted) Navigator.pop(d);
-              toast(c, 'Nama diperbarui');
-            },
-            child: const Text('Simpan',
-                style:
-                    TextStyle(color: kPrimary, fontWeight: FontWeight.w800))),
-      ],
+      insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 430),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            // ------------------------------------------------ judul + tutup
+            Row(children: [
+              Expanded(
+                child: Text(judul,
+                    style: const TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.w800)),
+              ),
+              InkWell(
+                onTap: () => Navigator.pop(d),
+                borderRadius: BorderRadius.circular(99),
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(Icons.close_rounded, size: 18, color: kMuted),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 12),
+            // ------------------------------------ label kiri, kolom kanan
+            Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              SizedBox(
+                width: 78,
+                child: Text(label,
+                    style: const TextStyle(
+                        color: kMuted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700)),
+              ),
+              Expanded(
+                child: TextField(
+                  controller: ctrl,
+                  autofocus: true,
+                  keyboardType: keyboardType,
+                  textInputAction: TextInputAction.done,
+                  style: const TextStyle(fontSize: 13.5),
+                  decoration: InputDecoration(
+                    hintText: hint,
+                    isDense: true,
+                    filled: true,
+                    fillColor: kField,
+                    prefixIcon: Icon(ikon, size: 17, color: kMuted),
+                    prefixIconConstraints:
+                        const BoxConstraints(minWidth: 38, minHeight: 38),
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none),
+                  ),
+                  onSubmitted: (_) async {
+                    final v = ctrl.text.trim();
+                    if (v.length < minPanjang) return;
+                    await simpan(v);
+                    if (d.mounted) Navigator.pop(d);
+                  },
+                ),
+              ),
+            ]),
+            if (catatan != null) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 78),
+                  child: Text(catatan,
+                      style: const TextStyle(color: kMuted, fontSize: 10.5)),
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            // ------------------------------------------------------- aksi
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              TextButton(
+                  onPressed: () => Navigator.pop(d),
+                  style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact),
+                  child: const Text('Batal',
+                      style: TextStyle(
+                          color: kMuted, fontWeight: FontWeight.w700))),
+              const SizedBox(width: 4),
+              FilledButton(
+                onPressed: () async {
+                  final v = ctrl.text.trim();
+                  if (v.length < minPanjang) {
+                    toast(c, '$label minimal $minPanjang karakter');
+                    return;
+                  }
+                  await simpan(v);
+                  if (d.mounted) Navigator.pop(d);
+                },
+                style: FilledButton.styleFrom(
+                    backgroundColor: kPrimary,
+                    visualDensity: VisualDensity.compact,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(11))),
+                child: const Text('Simpan',
+                    style: TextStyle(fontWeight: FontWeight.w800)),
+              ),
+            ]),
+          ]),
+        ),
+      ),
     ),
+  );
+}
+
+void _namaDialog(BuildContext c, AppUser u) {
+  final ctrl = TextEditingController(text: u.name);
+  _dialogIsian(
+    c,
+    judul: 'Nama tampilan',
+    label: 'Nama',
+    ctrl: ctrl,
+    ikon: Icons.person_outline_rounded,
+    hint: 'Nama lengkap',
+    minPanjang: 3,
+    simpan: (v) async {
+      await FirebaseService.i.updateProfile(uid: u.uid, name: v);
+      await _refreshMe();
+      toast(c, 'Nama diperbarui');
+    },
   );
 }
 
 void _hpDialog(BuildContext c, AppUser u) {
   final ctrl = TextEditingController(text: u.phone ?? '');
-  showDialog(
-    context: c,
-    builder: (d) => AlertDialog(
-      backgroundColor: kSurface,
-      shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(kRCard)),
-      title: const Text('Nomor HP',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-      content: Field('Nomor HP / WhatsApp',
-          controller: ctrl,
-          icon: Icons.phone_iphone_rounded,
-          hint: '08xxxxxxxxxx',
-          keyboardType: TextInputType.phone),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(d),
-            child: const Text('Batal',
-                style: TextStyle(color: kMuted, fontWeight: FontWeight.w700))),
-        TextButton(
-            onPressed: () async {
-              final v = ctrl.text.trim();
-              if (v.isNotEmpty && v.length < 9) {
-                toast(c, 'Nomor HP tidak valid');
-                return;
-              }
-              await FirebaseService.i.updateProfile(uid: u.uid, phone: v);
-              await _refreshMe();
-              if (d.mounted) Navigator.pop(d);
-              toast(c, 'Nomor HP diperbarui');
-            },
-            child: const Text('Simpan',
-                style:
-                    TextStyle(color: kPrimary, fontWeight: FontWeight.w800))),
-      ],
-    ),
+  _dialogIsian(
+    c,
+    judul: 'Nomor HP',
+    label: 'Nomor',
+    ctrl: ctrl,
+    ikon: Icons.phone_iphone_rounded,
+    hint: '08xxxxxxxxxx',
+    keyboardType: TextInputType.phone,
+    minPanjang: 9,
+    catatan: 'Dipakai untuk dihubungi wali kelas.',
+    simpan: (v) async {
+      await FirebaseService.i.updateProfile(uid: u.uid, phone: v);
+      await _refreshMe();
+      toast(c, 'Nomor HP diperbarui');
+    },
   );
 }
+
 
 /// Sheet ganti kata sandi: verifikasi sandi lama → sandi baru.
 void _sandiSheet(BuildContext c, AppUser u) {
@@ -634,15 +728,32 @@ void showAjukanTautanSheet(BuildContext c) {
 // PREFERENSI NOTIFIKASI
 // =====================================================================
 
-class _NotifPref extends StatelessWidget {
+class _NotifPref extends StatefulWidget {
   final AppUser user;
   final String kunci, label, sub;
   const _NotifPref(
       {required this.user, required this.kunci, required this.label, required this.sub});
 
   @override
+  State<_NotifPref> createState() => _NotifPrefState();
+}
+
+class _NotifPrefState extends State<_NotifPref> {
+  /// Nilai optimistis: switch langsung berubah saat disentuh, tanpa menunggu
+  /// Firestore + stream dokumen user selesai. Dulu switch terlihat "tidak
+  /// bereaksi" sampai halaman ditinggal dan dibuka lagi.
+  ///
+  /// Nilai ini sengaja TIDAK di-reset saat dokumen user datang lagi: stream
+  /// mengirim objek [AppUser] baru walau isinya sama, jadi membandingkan
+  /// identitas objek akan menghapus pilihan user dan switch balik sendiri.
+  bool? _lokal;
+
+  bool get _aktif =>
+      _lokal ?? (widget.user.notifPrefs[widget.kunci] ?? true);
+
+  @override
   Widget build(BuildContext c) {
-    final aktif = user.notifPrefs[kunci] ?? true;
+    final aktif = _aktif;
     return Card2(
       child: Row(children: [
         IconTile(Icons.notifications_active_outlined,
@@ -654,11 +765,11 @@ class _NotifPref extends StatelessWidget {
           child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label,
+                Text(widget.label,
                     style: const TextStyle(
                         fontWeight: FontWeight.w700, fontSize: 13)),
                 const SizedBox(height: 2),
-                Text(sub,
+                Text(widget.sub,
                     style: const TextStyle(
                         color: kMuted, fontSize: 11.5, height: 1.35)),
               ]),
@@ -667,9 +778,17 @@ class _NotifPref extends StatelessWidget {
           value: aktif,
           activeThumbColor: kPrimary,
           onChanged: (v) async {
-            await FirebaseService.i.setNotifPref(kunci, v);
-            await _refreshMe();
-            toast(c, v ? '$label diaktifkan' : '$label dimatikan');
+            setState(() => _lokal = v); // langsung terlihat
+            try {
+              await FirebaseService.i.setNotifPref(widget.kunci, v);
+              await _refreshMe();
+              if (!c.mounted) return;
+              toast(c, v ? '${widget.label} diaktifkan' : '${widget.label} dimatikan');
+            } catch (e) {
+              if (!mounted) return;
+              setState(() => _lokal = null); // gagal: balik ke nilai server
+              toast(c, 'Gagal menyimpan preferensi');
+            }
           },
         ),
       ]),

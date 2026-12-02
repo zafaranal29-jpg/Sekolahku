@@ -147,20 +147,33 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
       key: _cartBarKey,
       color: kSoft,
       child: Column(children: [
-        Row(children: [
-          const IconTile(Icons.shopping_cart_outlined, size: 38),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Keranjang',
-                      style: TextStyle(fontWeight: FontWeight.w700)),
-                  Text('$item item · ${rp(total)}',
-                      style: const TextStyle(color: kMuted, fontSize: 11.5)),
-                ]),
-          ),
-        ]),
+        InkWell(
+          onTap: () => _keranjangSheet(c),
+          borderRadius: BorderRadius.circular(12),
+          child: Row(children: [
+            const IconTile(Icons.shopping_cart_outlined, size: 38),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Keranjang',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
+                    Text('$item item · ${rp(total)}',
+                        style: const TextStyle(color: kMuted, fontSize: 11.5)),
+                  ]),
+            ),
+            // Petunjuk bahwa daftar bisa dibuka untuk mengubah jumlah.
+            const Row(mainAxisSize: MainAxisSize.min, children: [
+              Text('Ubah',
+                  style: TextStyle(
+                      color: kPrimary,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700)),
+              Icon(Icons.chevron_right_rounded, size: 16, color: kPrimary),
+            ]),
+          ]),
+        ),
         const SizedBox(height: 8),
         Btn('Checkout · ${rp(total)}', () => _checkout(c)),
       ]),
@@ -192,7 +205,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
     final qty = cart[p.id] ?? 0;
     if (p.habis || qty >= p.stock) return;
     setState(() => cart[p.id] = qty + 1);
-    _showCartToast(p);
+    _showCartToast();
   }
 
   /// Pasang (atau ganti) popup kecil di atas bar keranjang.
@@ -200,7 +213,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
   /// Popup hidup di overlay, jadi tidak ikut layout halaman: menambah item
   /// tidak menggeser apa pun. Entry lama langsung dibuang supaya tap beruntun
   /// hanya menyisakan satu popup (tanpa antrean).
-  void _showCartToast(Product p) {
+  void _showCartToast() {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return;
     // Buang popup lama SEKARANG (bukan ditunda): tap cepat beruntun hanya
@@ -209,7 +222,6 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
     late OverlayEntry entry;
     entry = OverlayEntry(
       builder: (_) => _CartToast(
-        product: p,
         items: cart.values.fold(0, (a, b) => a + b),
         total: _total(),
         barKey: _cartBarKey,
@@ -255,11 +267,14 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
           border: Border.all(color: kLine)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Stack(children: [
-          FotoBox(p.imageUrl,
-              width: double.infinity,
-              height: 104,
-              radius: kRCard,
-              fallback: Icons.fastfood_outlined),
+          GestureDetector(
+            onTap: () => _detailProduk(p),
+            child: FotoBox(p.imageUrl,
+                width: double.infinity,
+                height: 104,
+                radius: kRCard,
+                fallback: Icons.fastfood_outlined),
+          ),
           // Label kategori kecil menempel di sudut foto.
           Positioned(
             top: 6,
@@ -365,25 +380,304 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
     );
   }
 
+  /// Satu baris pesanan dengan tombol −/+. Dipakai di sheet keranjang dan di
+  /// layar konfirmasi, supaya jumlah bisa diubah tanpa kembali ke grid.
+  Widget _barisPesanan(String produkId, void Function(VoidCallback) setSheet) {
+    final p = _cariProduk(produkId);
+    final qty = cart[produkId] ?? 0;
+    final harga = p == null ? 0 : p.price * qty;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(p?.name ?? 'Produk',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+            Text(rp(harga),
+                style: const TextStyle(color: kMuted, fontSize: 11)),
+          ]),
+        ),
+        _stepper(produkId, setSheet),
+      ]),
+    );
+  }
+
+  Widget _stepper(String produkId, void Function(VoidCallback) setSheet) {
+    final p = _cariProduk(produkId);
+    final qty = cart[produkId] ?? 0;
+    final maks = p?.stock ?? 99;
+
+    void ubah(int delta) {
+      setState(() {
+        final q = qty + delta;
+        if (q <= 0) {
+          cart.remove(produkId);
+        } else if (q <= maks) {
+          cart[produkId] = q;
+        }
+      });
+      setSheet(() {}); // sheet ikut segar tanpa ditutup
+    }
+
+    Widget tombol(IconData ikon, VoidCallback? onTap) => InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(99),
+          child: Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: onTap == null ? kField : kSoft,
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(color: kLine),
+            ),
+            child: Icon(ikon,
+                size: 16, color: onTap == null ? kLine : kPrimary),
+          ),
+        );
+
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      tombol(Icons.remove_rounded, qty > 0 ? () => ubah(-1) : null),
+      SizedBox(
+        width: 26,
+        child: Text('$qty',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+      ),
+      tombol(Icons.add_rounded, qty < maks ? () => ubah(1) : null),
+    ]);
+  }
+
+  /// Sheet keranjang: ubah jumlah / buang item tanpa menggulir halaman.
+  Future<void> _keranjangSheet(BuildContext c) async {
+    await showModalBottomSheet(
+      context: c,
+      isScrollControlled: true,
+      backgroundColor: kSurface,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(
+              18, 14, 18, MediaQuery.viewInsetsOf(sheet).bottom + 18),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                    color: kLine, borderRadius: BorderRadius.circular(99))),
+            const SizedBox(height: 12),
+            Row(children: [
+              const Expanded(
+                child: Text('Keranjang',
+                    style:
+                        TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              ),
+              Text('${cart.values.fold(0, (a, b) => a + b)} item',
+                  style: const TextStyle(color: kMuted, fontSize: 11.5)),
+            ]),
+            const SizedBox(height: 6),
+            if (cart.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 18),
+                child: Text('Keranjang kosong',
+                    style: TextStyle(color: kMuted, fontSize: 12.5)),
+              )
+            else
+              for (final id in cart.keys.toList()) _barisPesanan(id, setSheet),
+            const Divider(height: 18),
+            kv('Total', rp(_total())),
+            const SizedBox(height: 10),
+            Btn(cart.isEmpty ? 'Keranjang kosong' : 'Lanjut checkout',
+                cart.isEmpty
+                    ? null
+                    : () {
+                        Navigator.pop(sheet);
+                        _checkout(c);
+                      }),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// Detail produk di tengah layar dengan latar gelap transparan: gambar,
+  /// harga, stok, dan tombol −/+ — tanpa perlu menyentuh grid di belakangnya.
+  Future<void> _detailProduk(Product p) async {
+    final awal = cart[p.id] ?? 0; // sudah ada di keranjang sebelum dialog?
+    var qty = awal;
+    await showDialog(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: .68),
+      builder: (d) => StatefulBuilder(
+        builder: (d, setD) {
+          void ubah(int delta) => setD(() {
+                final q = qty + delta;
+                if (q < 0 || q > p.stock) return;
+                qty = q;
+              });
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 26, vertical: 40),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 380),
+              decoration: BoxDecoration(
+                  color: kSurface, borderRadius: BorderRadius.circular(22)),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Stack(children: [
+                  ClipRRect(
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(22)),
+                    child: FotoBox(p.imageUrl,
+                        width: double.infinity,
+                        height: 168,
+                        radius: 0,
+                        fallback: Icons.fastfood_outlined),
+                  ),
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: InkWell(
+                      onTap: () => Navigator.pop(d),
+                      borderRadius: BorderRadius.circular(99),
+                      child: Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                            color: kSurface.withValues(alpha: .92),
+                            shape: BoxShape.circle),
+                        child: const Icon(Icons.close_rounded,
+                            size: 17, color: kPrimary),
+                      ),
+                    ),
+                  ),
+                ]),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Pill(p.cat, bg: kSoft, fg: kPrimary),
+                          const SizedBox(width: 6),
+                          Text('Stok ${p.stock}',
+                              style: const TextStyle(
+                                  color: kMuted, fontSize: 10.5)),
+                        ]),
+                        const SizedBox(height: 8),
+                        Text(p.name,
+                            style: const TextStyle(
+                                fontSize: 15.5, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 4),
+                        Text(rp(p.price),
+                            style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: kPrimary)),
+                        const SizedBox(height: 14),
+                        Row(children: [
+                          const Text('Jumlah',
+                              style: TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w700)),
+                          const Spacer(),
+                          InkWell(
+                            onTap: qty > 0 ? () => ubah(-1) : null,
+                            borderRadius: BorderRadius.circular(99),
+                            child: Container(
+                              width: 34,
+                              height: 34,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                  color: kField,
+                                  borderRadius: BorderRadius.circular(99)),
+                              child: Icon(Icons.remove_rounded,
+                                  size: 18,
+                                  color: qty > 0 ? kPrimary : kLine),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 40,
+                            child: Text('$qty',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                    fontSize: 15, fontWeight: FontWeight.w800)),
+                          ),
+                          InkWell(
+                            onTap: qty < p.stock ? () => ubah(1) : null,
+                            borderRadius: BorderRadius.circular(99),
+                            child: Container(
+                              width: 34,
+                              height: 34,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                  color: kPrimary,
+                                  borderRadius: BorderRadius.circular(99)),
+                              child: Icon(Icons.add_rounded,
+                                  size: 18,
+                                  color: qty < p.stock ? Colors.white : kMuted),
+                            ),
+                          ),
+                        ]),
+                        const SizedBox(height: 14),
+                        Btn(
+                          p.habis
+                              ? 'Stok habis'
+                              : qty == 0
+                                  ? (awal > 0
+                                      ? 'Buang dari keranjang'
+                                      : 'Tambah ke keranjang')
+                                  : 'Simpan · ${rp(p.price * qty)}',
+                          p.habis
+                              ? null
+                              : () {
+                                  setState(() {
+                                    if (qty == 0) {
+                                      cart.remove(p.id);
+                                    } else {
+                                      cart[p.id] = qty;
+                                    }
+                                  });
+                                  Navigator.pop(d);
+                                },
+                        ),
+                      ]),
+                ),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _checkout(BuildContext c) async {
     String method = 'QRIS';
     String? proof;
     var busy = false;
-    final lines = <OrderLine>[];
-    for (final e in cart.entries) {
-      // Lewati item yang produknya sudah hilang/nonaktif.
-      final p = _cariProduk(e.key);
-      if (p == null) continue;
-      lines.add(OrderLine(
-          productId: p.id, name: p.name, price: p.price, qty: e.value));
+    // Baris dihitung ulang tiap frame: jumlah bisa diubah langsung di sheet
+    // ini, jadi daftarnya tidak boleh dibekukan di awal.
+    List<OrderLine> lines() {
+      final out = <OrderLine>[];
+      for (final e in cart.entries) {
+        // Lewati item yang produknya sudah hilang/nonaktif.
+        final p = _cariProduk(e.key);
+        if (p == null) continue;
+        out.add(OrderLine(
+            productId: p.id, name: p.name, price: p.price, qty: e.value));
+      }
+      return out;
     }
-    final total = lines.fold(0, (s, e) => s + e.total);
 
     await showModalBottomSheet(
       context: c,
       isScrollControlled: true,
       builder: (sheet) => StatefulBuilder(
-        builder: (sheet, setSheet) => Padding(
+        builder: (sheet, setSheet) {
+          final linesNow = lines();
+          final total = linesNow.fold(0, (s, e) => s + e.total);
+          return Padding(
           padding: EdgeInsets.fromLTRB(
               20, 20, 20, MediaQuery.viewInsetsOf(sheet).bottom + 20),
           child: SingleChildScrollView(
@@ -391,12 +685,17 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Konfirmasi pesanan',
-                    style:
-                        TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                for (final l in lines)
-                  kv('${l.qty}× ${l.name}', rp(l.total)),
+                Row(children: [
+                  const Expanded(
+                    child: Text('Konfirmasi pesanan',
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w700)),
+                  ),
+                  Text('${linesNow.fold(0, (a, b) => a + b.qty)} item',
+                      style: const TextStyle(color: kMuted, fontSize: 11.5)),
+                ]),
+                const SizedBox(height: 4),
+                for (final l in linesNow) _barisPesanan(l.productId, setSheet),
                 const Divider(),
                 kv('Total', rp(total)),
                 const SizedBox(height: 8),
@@ -448,7 +747,11 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                 ],
                 const SizedBox(height: 10),
                 Btn(busy ? 'Memproses...' : 'Kirim pesanan',
-                    busy ? null : () async {
+                    busy || linesNow.isEmpty ? null : () async {
+                  if (lines().isEmpty) {
+                    toast(sheet, 'Keranjang kosong');
+                    return;
+                  }
                   if (method == 'QRIS' && proof == null) {
                     toast(sheet, 'Unggah bukti pembayaran QRIS dulu');
                     return;
@@ -459,7 +762,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                       id: '',
                       buyerUid: Session.uid ?? '',
                       buyerName: Session.name,
-                      items: lines,
+                      items: lines(),
                       total: total,
                       method: method,
                       proofUrl: proof,
@@ -478,7 +781,8 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
               ],
             ),
           ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -960,14 +1264,12 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
 /// tombol '+' di grid yang kebetulan berada di bawahnya.
 class _CartToast extends StatefulWidget {
   const _CartToast({
-    required this.product,
     required this.items,
     required this.total,
     required this.barKey,
     required this.onDismissed,
   });
 
-  final Product product;
   final int items;
   final int total;
 
@@ -1045,72 +1347,34 @@ class _CartToastState extends State<_CartToast>
               position: _slide,
               child: Material(
                 color: Colors.transparent,
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: kSurface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: kLine),
-                    boxShadow: const [
-                      BoxShadow(
-                          color: Color(0x1F0F172A),
-                          blurRadius: 18,
-                          offset: Offset(0, 6)),
-                    ],
+                child: Center(
+                  // Pil navy saja: tanpa latar putih, tanpa border — sesuai
+                  // permintaan "cuma popup birunya yang kelihatan".
+                  child: Container(
+                    key: const Key('cart-toast'),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: kPrimary,
+                      borderRadius: BorderRadius.circular(kRPill),
+                      boxShadow: [
+                        BoxShadow(
+                            color: kPrimary.withValues(alpha: .28),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6)),
+                      ],
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.check_circle_rounded,
+                          size: 14, color: Colors.white),
+                      const SizedBox(width: 7),
+                      Text('${widget.items} item · ${rp(widget.total)}',
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700)),
+                    ]),
                   ),
-                  child: Row(children: [
-                    SizedBox(
-                      width: 40,
-                      height: 40,
-                      child: FotoBox(widget.product.imageUrl,
-                          width: 40,
-                          height: 40,
-                          radius: 12,
-                          fallback: Icons.fastfood_outlined),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(widget.product.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700)),
-                            const SizedBox(height: 3),
-                            const Row(children: [
-                              Icon(Icons.check_circle_rounded,
-                                  size: 13, color: kGreen),
-                              SizedBox(width: 4),
-                              Expanded(
-                                child: Text('Ditambahkan ke keranjang',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        fontSize: 11, color: kMuted)),
-                              ),
-                            ]),
-                          ]),
-                    ),
-                    const SizedBox(width: 8),
-                    Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text('${widget.items} item',
-                              style: const TextStyle(
-                                  fontSize: 11,
-                                  color: kMuted,
-                                  fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 2),
-                          Text(rp(widget.total),
-                              style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: kPrimary)),
-                        ]),
-                  ]),
                 ),
               ),
             ),

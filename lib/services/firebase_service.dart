@@ -325,9 +325,16 @@ class FirebaseService {
   Future<void> setNotifPref(String key, bool value) async {
     final uid = Session.uid;
     if (uid == null) return;
-    await db.collection('users').doc(uid).set({
-      'notifPrefs': {key: value},
-    }, SetOptions(merge: true));
+    final ref = db.collection('users').doc(uid);
+    // `set(merge: true)` menggabung FIELD tingkat atas, bukan isi peta di
+    // dalamnya: mengirim {notifPrefs: {satu kunci}} akan MENGHAPUS preferensi
+    // lain. Jadi peta lama dibaca dulu, baru ditimpa satu kunci.
+    final lama = (await ref.get()).data()?['notifPrefs'];
+    final peta = <String, dynamic>{
+      if (lama is Map) ...Map<String, dynamic>.from(lama),
+      key: value,
+    };
+    await ref.set({'notifPrefs': peta}, SetOptions(merge: true));
   }
 
   /// Ganti kata sandi: verifikasi sandi lama dulu (re-authenticate), baru ganti.
