@@ -107,7 +107,7 @@ class BootGate extends StatefulWidget {
 class _BootGateState extends State<BootGate> {
   /// Lama logo diam minimal sebelum memudar. Bisa diperpanjang saat uji
   /// tampilan lewat `--dart-define=SPLASH_MS=8000`.
-  static const _tahan = int.fromEnvironment('SPLASH_MS', defaultValue: 1400);
+  static const _tahan = int.fromEnvironment('SPLASH_MS', defaultValue: 1700);
 
   /// Cek sesi berjalan bersamaan dengan animasi: lapisan tidak dilepas
   /// sebelum hasilnya keluar, jadi tidak ada kedipan halaman yang salah.

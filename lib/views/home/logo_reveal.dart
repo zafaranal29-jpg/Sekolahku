@@ -16,9 +16,10 @@ void playLoginReveal(BuildContext c, {required VoidCallback onPeak}) {
     return;
   }
   late OverlayEntry entry;
-  entry = OverlayEntry(builder: (_) => LogoReveal(onDone: () {
-        if (entry.mounted) entry.remove();
-      }));
+  entry = OverlayEntry(
+      builder: (_) => LogoReveal(onDone: () {
+            if (entry.mounted) entry.remove();
+          }));
   overlay.insert(entry);
   // Beri waktu satu frame supaya overlay benar-benar terpasang dulu.
   WidgetsBinding.instance.addPostFrameCallback((_) => onPeak());
@@ -36,7 +37,7 @@ class LogoReveal extends StatefulWidget {
   const LogoReveal({
     super.key,
     required this.onDone,
-    this.hold = const Duration(milliseconds: 260),
+    this.hold = const Duration(milliseconds: 420),
     this.tunggu,
     this.mulaiPenuh = false,
   });
@@ -51,8 +52,8 @@ class LogoReveal extends StatefulWidget {
 }
 
 class _LogoRevealState extends State<LogoReveal> with TickerProviderStateMixin {
-  static const _msMasuk = 460;
-  static const _msKeluar = 380;
+  static const _msMasuk = 620;
+  static const _msKeluar = 460;
 
   late final AnimationController _in = AnimationController(
     vsync: this,
@@ -67,6 +68,14 @@ class _LogoRevealState extends State<LogoReveal> with TickerProviderStateMixin {
   /// berhenti sebelum jeda selesai dan overlay tidak pernah dilepas.
   late final AnimationController _tahan =
       AnimationController(vsync: this, duration: widget.hold);
+
+  /// Cincin yang mengelilingi logo: satu putaran 2,2 detik, mengulang terus
+  /// selama lapisan masih menutup layar. Dimatikan tepat sebelum lapisan
+  /// memudar supaya tidak ada frame yang terus dijadwalkan sesudahnya
+  /// (`pumpAndSettle()` di test jadi tidak menggantung).
+  late final AnimationController _cincin = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 2200))
+    ..repeat();
 
   late final Animation<double> _masuk =
       CurvedAnimation(parent: _in, curve: Curves.easeOutCubic);
@@ -86,6 +95,7 @@ class _LogoRevealState extends State<LogoReveal> with TickerProviderStateMixin {
       final tunggu = widget.tunggu;
       if (tunggu != null) await tunggu;
       await _tahan.forward(from: 0).orCancel;
+      _cincin.stop();
       await _out.forward().orCancel;
     } catch (_) {
       return; // widget dilepas di tengah jalan
@@ -98,6 +108,7 @@ class _LogoRevealState extends State<LogoReveal> with TickerProviderStateMixin {
     _in.dispose();
     _out.dispose();
     _tahan.dispose();
+    _cincin.dispose();
     super.dispose();
   }
 
@@ -125,25 +136,39 @@ class _LogoRevealState extends State<LogoReveal> with TickerProviderStateMixin {
               opacity: op,
               child: Transform.scale(
                 scale: skala,
-                child: Container(
-                  width: 96,
-                  height: 96,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(28),
-                    boxShadow: [
-                      BoxShadow(
-                          color: Colors.black.withValues(alpha: .22),
-                          blurRadius: 30,
-                          offset: const Offset(0, 14)),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child:
-                        Image.asset('assets/logo.png', fit: BoxFit.contain),
-                  ),
+                child: SizedBox(
+                  width: 176,
+                  height: 176,
+                  child: Stack(alignment: Alignment.center, children: [
+                    // Cincin: garis tipis penuh + busur terang yang berputar.
+                    AnimatedBuilder(
+                      animation: _cincin,
+                      builder: (c, _) => CustomPaint(
+                        size: const Size.square(176),
+                        painter: _CincinLogo(_cincin.value),
+                      ),
+                    ),
+                    Container(
+                      width: 96,
+                      height: 96,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(28),
+                        boxShadow: [
+                          BoxShadow(
+                              color: Colors.black.withValues(alpha: .22),
+                              blurRadius: 30,
+                              offset: const Offset(0, 14)),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child:
+                            Image.asset('assets/logo.png', fit: BoxFit.contain),
+                      ),
+                    ),
+                  ]),
                 ),
               ),
             ),
@@ -168,4 +193,45 @@ class _LogoRevealState extends State<LogoReveal> with TickerProviderStateMixin {
       },
     );
   }
+}
+
+/// Garis lingkaran tipis mengelilingi logo + busur terang yang berputar
+/// pelan. Busur pendek di belakangnya bikin gerakan terasa punya ekor.
+class _CincinLogo extends CustomPainter {
+  _CincinLogo(this.t);
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final tengah = size.center(Offset.zero);
+    final r = size.width / 2 - 1.5;
+
+    final tipis = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..color = Colors.white.withValues(alpha: .18);
+    canvas.drawCircle(tengah, r, tipis);
+
+    final busur = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round
+      ..color = Colors.white.withValues(alpha: .92);
+
+    final mulai = t * 2 * 3.14159265 - 1.5707963; // mulai dari atas
+    canvas.drawArc(
+        Rect.fromCircle(center: tengah, radius: r), mulai, 1.15, false, busur);
+
+    // Ekor pudar di belakang busur utama.
+    final ekor = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..strokeCap = StrokeCap.round
+      ..color = Colors.white.withValues(alpha: .30);
+    canvas.drawArc(Rect.fromCircle(center: tengah, radius: r), mulai - .34, .26,
+        false, ekor);
+  }
+
+  @override
+  bool shouldRepaint(_CincinLogo lama) => lama.t != t;
 }
