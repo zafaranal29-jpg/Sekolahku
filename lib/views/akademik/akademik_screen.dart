@@ -55,14 +55,19 @@ class _AkademikScreenState extends State<AkademikScreen> {
         _HeaderCard(nama: nama, kelas: kelas, nis: nis),
         _TabSwitch(selected: _tab, onSelect: (i) => setState(() => _tab = i)),
         const SizedBox(height: 12),
-        IndexedStack(
-          index: _tab,
-          children: const [
-            NilaiScreen(embedded: true),
-            AbsenScreen(embedded: true),
-            CatatanScreen(embedded: true),
-          ],
-        ),
+        // Offstage (bukan IndexedStack): state tiap sub-tab tetap hidup, tapi
+        // tinggi halaman hanya mengikuti tab yang sedang tampil — kalau pakai
+        // IndexedStack, tab pendek menyisakan ruang kosong setinggi tab
+        // terpanjang.
+        for (var i = 0; i < 3; i++)
+          Offstage(
+            offstage: _tab != i,
+            child: const [
+              NilaiScreen(embedded: true),
+              AbsenScreen(embedded: true),
+              CatatanScreen(embedded: true),
+            ][i],
+          ),
       ]);
 }
 
