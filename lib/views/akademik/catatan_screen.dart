@@ -6,6 +6,7 @@ import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/models/role.dart';
+import 'package:sekolahku/views/home/wali_child.dart';
 
 /// Baris kecil ikon + teks untuk metadata catatan (NIS, waktu).
 Widget _meta(IconData icon, String text) => Row(mainAxisSize: MainAxisSize.min, children: [
@@ -90,13 +91,22 @@ class CatatanScreen extends StatelessWidget {
       ], fab: fabAdd(() => go(c, const CatatanForm())));
     }
 
-    final nis = Session.isWali ? Session.activeChildNis : Session.nis;
+    if (Session.isWali) {
+      return WaliChildScope(
+        title: 'Catatan guru',
+        builder: (c, nis, nama, kelas) => _notesPage(nis),
+      );
+    }
+    final nis = Session.nis;
     if (nis == null || nis.isEmpty) {
       return const AppPage('Catatan guru', [
         EmptyState('🔗', 'Belum ada anak tertaut'),
       ]);
     }
-    return AppPage('Catatan guru', [
+    return _notesPage(nis);
+  }
+
+  Widget _notesPage(String nis) => AppPage('Catatan guru', [
       StreamBuilder<List<TeacherNote>>(
         stream: FirebaseService.i.notesFor(nis, onlyVisible: true),
         builder: (c, snap) {
@@ -146,7 +156,6 @@ class CatatanScreen extends StatelessWidget {
         },
       ),
     ]);
-  }
 }
 
 class CatatanForm extends StatefulWidget {

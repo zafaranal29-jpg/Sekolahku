@@ -434,12 +434,19 @@ class _WaliHomeState extends State<_WaliHome> {
                   ),
               ]);
             }
+            // Urutan prioritas: pilihan aktif → anak terakhir dipakai → pertama.
+            final wanted = Session.activeChildNis ?? Session.user?.lastChildNis;
             final current = approved.firstWhere(
-                (l) => l.nis == Session.activeChildNis,
+                (l) => l.nis == wanted,
                 orElse: () => approved.first);
-            Session.activeChildNis = current.nis;
-            Session.activeChildName = current.studentName;
-            Session.activeChildKelas = current.kelas;
+            if (Session.activeChildNis != current.nis) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                Session.setActiveChild(
+                    nis: current.nis,
+                    name: current.studentName,
+                    kelas: current.kelas);
+              });
+            }
             return Column(children: [
               if (approved.length > 1)
                 Card2(
@@ -460,11 +467,13 @@ class _WaliHomeState extends State<_WaliHome> {
                           onChanged: (v) {
                             final link =
                                 approved.firstWhere((l) => l.nis == v);
-                            setState(() {
-                              Session.activeChildNis = link.nis;
-                              Session.activeChildName = link.studentName;
-                              Session.activeChildKelas = link.kelas;
-                            });
+                            Session.setActiveChild(
+                                nis: link.nis,
+                                name: link.studentName,
+                                kelas: link.kelas);
+                            // Ingat pilihan terakhir di dokumen user.
+                            FirebaseService.i.setLastChild(link.nis);
+                            setState(() {});
                           },
                         ),
                       ),
@@ -1145,7 +1154,11 @@ void _showLinkSheet(BuildContext c) {
                   toast(c, 'Pengajuan terkirim, menunggu wali kelas');
                 }
               } catch (e) {
-                if (sheetContext.mounted) toast(sheetContext, 'Gagal: $e');
+                final msg = e
+                    .toString()
+                    .replaceFirst('Exception: ', '')
+                    .replaceFirst('Exception', 'Gagal');
+                if (sheetContext.mounted) toast(sheetContext, msg);
               }
             }),
           ],

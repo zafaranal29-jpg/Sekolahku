@@ -56,6 +56,9 @@ class AppUser implements AppUserLike {
   // Wali murid
   final String? phone;
 
+  /// NIS anak yang terakhir dipilih wali murid (biar nggak reset tiap login).
+  final String? lastChildNis;
+
   final String? info;
   final DateTime? createdAt;
 
@@ -73,6 +76,7 @@ class AppUser implements AppUserLike {
     this.waliKelas,
     this.kelasAjar = const [],
     this.phone,
+    this.lastChildNis,
     this.info,
     this.createdAt,
   });
@@ -121,6 +125,7 @@ class AppUser implements AppUserLike {
         waliKelas: waliKelas ?? this.waliKelas,
         kelasAjar: kelasAjar ?? this.kelasAjar,
         phone: phone ?? this.phone,
+        lastChildNis: lastChildNis,
         info: info ?? this.info,
         createdAt: createdAt,
       );
@@ -142,6 +147,7 @@ class AppUser implements AppUserLike {
       kelasAjar:
           (d['kelasAjar'] as List?)?.map((e) => '$e').toList() ?? const [],
       phone: d['phone'] as String?,
+      lastChildNis: d['lastChildNis'] as String?,
       info: d['info'] as String?,
       createdAt: parseTs(d['createdAt']),
     );

@@ -127,7 +127,9 @@ class FirebaseService {
       'createdAt': DateTime.now().toIso8601String(),
     });
     // Pengajuan tautan anak ikut dibuat (menunggu persetujuan wali kelas).
-    await db.collection('parent_links').doc(nis.trim()).set({
+    // ID dokumen `<nis>__<uid>` supaya ayah & ibu bisa tertaut ke anak yang
+    // sama tanpa saling menimpa.
+    await db.collection('parent_links').doc('${nis.trim()}__${u.uid}').set({
       'studentId': nis.trim(),
       'studentName': studentName.trim(),
       'kelas': kelas,
@@ -474,13 +476,21 @@ class FirebaseService {
   }
 
   /// Wali murid mengajukan tautan anak (PRD F13).
+  ///
+  /// Kalau tautan untuk anak ini sudah disetujui, pengajuan ditolak supaya
+  /// status yang sudah beres tidak ke-reset jadi "Menunggu".
   Future<void> requestLink({
     required String nis,
     required String studentName,
     required String kelas,
   }) async {
     final u = Session.user!;
-    await db.collection('parent_links').doc(nis.trim()).set({
+    final id = '${nis.trim()}__${u.uid}';
+    final existing = await db.collection('parent_links').doc(id).get();
+    if (existing.data()?['status'] == 'Disetujui') {
+      throw Exception('Tautan $studentName sudah disetujui.');
+    }
+    await db.collection('parent_links').doc(id).set({
       'studentId': nis.trim(),
       'studentName': studentName.trim(),
       'kelas': kelas,
@@ -492,12 +502,22 @@ class FirebaseService {
     });
   }
 
+  /// Simpan NIS anak yang terakhir dipilih wali (dipakai saat login berikutnya).
+  Future<void> setLastChild(String nis) async {
+    final uid = Session.uid;
+    if (uid == null) return;
+    await db
+        .collection('users')
+        .doc(uid)
+        .set({'lastChildNis': nis}, SetOptions(merge: true));
+  }
+
   Future<void> decideLink({
     required ParentLink link,
     required bool approve,
     String? reason,
   }) async {
-    await db.collection('parent_links').doc(link.nis).update({
+    await db.collection('parent_links').doc(link.docId).update({
       'status': approve ? 'Disetujui' : 'Ditolak',
       if (reason != null) 'reason': reason,
     });

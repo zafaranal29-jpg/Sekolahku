@@ -1,5 +1,34 @@
+import 'package:flutter/foundation.dart';
+
 import 'role.dart';
 import 'user.dart';
+
+/// Anak yang sedang dilihat wali murid.
+///
+/// Dibungkus kelas + [ValueNotifier] supaya layar lain (Nilai, Absen, Catatan,
+/// Kalender) ikut berubah begitu wali ganti anak di Beranda — dulu nilainya
+/// static biasa, jadi tab yang sudah terbangun (IndexedStack) tetap kosong.
+@immutable
+class ActiveChild {
+  final String? nis;
+  final String? name;
+  final String? kelas;
+
+  const ActiveChild({this.nis, this.name, this.kelas});
+
+  bool get isEmpty => nis == null || nis!.isEmpty;
+  bool get isNotEmpty => !isEmpty;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ActiveChild &&
+      other.nis == nis &&
+      other.name == name &&
+      other.kelas == kelas;
+
+  @override
+  int get hashCode => Object.hash(nis, name, kelas);
+}
 
 /// State login saat ini (in-memory). Diisi oleh [AuthService] saat login.
 class Session {
@@ -10,6 +39,18 @@ class Session {
   static String? activeChildNis;
   static String? activeChildName;
   static String? activeChildKelas;
+
+  /// Sumber kebenaran anak aktif untuk UI (lihat [setActiveChild]).
+  static final ValueNotifier<ActiveChild> child =
+      ValueNotifier(const ActiveChild());
+
+  /// Set anak aktif sekaligus memberi tahu semua layar yang mendengarkan.
+  static void setActiveChild({String? nis, String? name, String? kelas}) {
+    activeChildNis = nis;
+    activeChildName = name;
+    activeChildKelas = kelas;
+    child.value = ActiveChild(nis: nis, name: name, kelas: kelas);
+  }
 
   static Role get role => user?.role ?? Role.siswa;
   static String get name => user?.name ?? 'Pengguna';
@@ -49,8 +90,6 @@ class Session {
 
   static void clear() {
     user = null;
-    activeChildNis = null;
-    activeChildName = null;
-    activeChildKelas = null;
+    setActiveChild();
   }
 }

@@ -7,6 +7,7 @@ import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/views/notif/notif_screen.dart';
 import 'package:sekolahku/widgets/widgets.dart';
+import 'package:sekolahku/views/home/wali_child.dart';
 
 /// Kalender agenda (PRD F2).
 ///
@@ -24,7 +25,18 @@ class _KalenderScreenState extends State<KalenderScreen> {
   String jenis = 'Semua';
 
   @override
-  Widget build(BuildContext c) => AppPage.named(
+  Widget build(BuildContext c) {
+    if (Session.isWali) {
+      // Agenda disaring per kelas anak yang sedang dilihat.
+      return WaliChildScope(
+        title: 'Kalender',
+        builder: (c, nis, nama, kelas) => _page(c),
+      );
+    }
+    return _page(c);
+  }
+
+  Widget _page(BuildContext c) => AppPage.named(
         'Kalender',
         action: const NotifBell(),
         fab: (Session.isAdmin || Session.isWaliKelas)

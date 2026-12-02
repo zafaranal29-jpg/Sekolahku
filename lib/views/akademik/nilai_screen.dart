@@ -6,6 +6,7 @@ import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/widgets/widgets.dart';
+import 'package:sekolahku/views/home/wali_child.dart';
 
 /// Nilai (PRD F9).
 ///
@@ -27,19 +28,21 @@ class _NilaiScreenState extends State<NilaiScreen> {
   @override
   Widget build(BuildContext c) {
     if (!_isTeacher) {
-      final nis = Session.isWali ? Session.activeChildNis : Session.nis;
+      if (Session.isWali) {
+        return WaliChildScope(
+          title: 'Nilai',
+          builder: (c, nis, nama, kelas) =>
+              AppPage('Nilai', [_StudentGrades(nis: nis, nama: nama)]),
+        );
+      }
+      final nis = Session.nis;
       if (nis == null || nis.isEmpty) {
         return const AppPage('Nilai', [
           EmptyState('🔗', 'Belum ada anak tertaut',
               sub: 'Tautkan akun dengan anak Anda terlebih dahulu.'),
         ]);
       }
-      return AppPage(
-        'Nilai',
-        [
-          _StudentGrades(nis: nis, nama: Session.isWali ? (Session.activeChildName ?? '') : Session.name),
-        ],
-      );
+      return AppPage('Nilai', [_StudentGrades(nis: nis, nama: Session.name)]);
     }
 
     return AppPage(
@@ -131,7 +134,8 @@ class _StudentGrades extends StatelessWidget {
             ]),
             const SizedBox(height: 8),
             MiniBars('Rata-rata per mapel', mapelAvg,
-                [for (final m in mapelNames) m.split(' ').first]),
+                [for (final m in mapelNames) m.split(' ').first],
+                showValue: true),
             const SizedBox(height: 8),
             for (final m in mapelNames) _mapelCard(m, byMapel[m]!),
           ]);

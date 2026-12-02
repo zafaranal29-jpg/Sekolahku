@@ -6,6 +6,7 @@ import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/widgets/widgets.dart';
+import 'package:sekolahku/views/home/wali_child.dart';
 
 /// Warna status absensi — satu sumber biar konsisten di seluruh layar.
 ///   Hadir = hijau, Sakit = amber, Izin = biru, Alpa = merah.
@@ -89,7 +90,14 @@ class _AbsenScreenState extends State<AbsenScreen> {
   @override
   Widget build(BuildContext c) {
     if (!_isTeacher) {
-      final nis = Session.isWali ? Session.activeChildNis : Session.nis;
+      if (Session.isWali) {
+        return WaliChildScope(
+          title: 'Absensi',
+          builder: (c, nis, nama, kelas) =>
+              AppPage('Absensi', [_Recap(nis: nis)]),
+        );
+      }
+      final nis = Session.nis;
       if (nis == null || nis.isEmpty) {
         return const AppPage('Absensi', [
           EmptyState('🔗', 'Belum ada anak tertaut'),

@@ -483,7 +483,12 @@ class MiniBars extends StatelessWidget {
   final String title;
   final List<double> v;
   final List<String> l;
-  const MiniBars(this.title, this.v, this.l, {super.key});
+
+  /// Tampilkan angka di atas tiap batang (dipakai grafik rata-rata nilai,
+  /// karena beda 79 vs 88 px-nya cuma beberapa piksel).
+  final bool showValue;
+  const MiniBars(this.title, this.v, this.l,
+      {super.key, this.showValue = false});
   @override
   Widget build(BuildContext c) => Card2(
       padding: const EdgeInsets.all(16),
@@ -496,6 +501,12 @@ class MiniBars extends StatelessWidget {
               for (var i = 0; i < v.length; i++)
                 Expanded(
                     child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  if (showValue)
+                    Text('${(v[i] * 100).round()}',
+                        style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: kPrimary)),
                   Container(
                       height: v[i] <= 0 ? 6 : 85 * v[i],
                       margin: const EdgeInsets.symmetric(horizontal: 5),

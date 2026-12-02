@@ -210,6 +210,10 @@ class SchoolClass {
 
 /// Tautan wali murid ↔ siswa (koleksi `parent_links/{nis}`).
 class ParentLink {
+  /// ID dokumen `parent_links`. Format baru: `<nis>__<parentUid>` supaya satu
+  /// siswa bisa tertaut ke lebih dari satu akun wali (ayah & ibu). Dokumen
+  /// lama memakai `<nis>` saja — masih dibaca lewat fallback di [fromDoc].
+  final String docId;
   final String nis;
   final String studentName;
   final String kelas;
@@ -221,6 +225,7 @@ class ParentLink {
   final DateTime? createdAt;
 
   const ParentLink({
+    this.docId = '',
     required this.nis,
     required this.studentName,
     required this.kelas,
@@ -234,8 +239,10 @@ class ParentLink {
 
   bool get approved => status == 'Disetujui';
 
-  static ParentLink fromDoc(String nis, Map<String, dynamic> d) => ParentLink(
-        nis: nis,
+  static ParentLink fromDoc(String docId, Map<String, dynamic> d) => ParentLink(
+        docId: docId,
+        nis: (d['studentId'] as String?) ??
+            (docId.contains('__') ? docId.split('__').first : docId),
         studentName: (d['studentName'] as String?) ?? '',
         kelas: (d['kelas'] as String?) ?? '',
         parentUid: (d['parentUid'] as String?) ?? '',
