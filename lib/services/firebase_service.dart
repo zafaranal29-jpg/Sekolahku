@@ -889,10 +889,20 @@ class FirebaseService {
     );
   }
 
-  List<AgendaEvent> _mapAgendas(QuerySnapshot<Map<String, dynamic>> s) => s.docs
-      .map((d) => AgendaEvent.fromDoc(d.id, d.data()))
-      .toList()
-    ..sort((a, b) => a.date.compareTo(b.date));
+  /// Data awal pernah ter-seed dua kali sehingga ada dua dokumen agenda dengan
+  /// judul & tanggal sama. Dedup di sini supaya daftar agenda tidak menampilkan
+  /// kartu kembar (dokumen pertama yang dipakai).
+  List<AgendaEvent> _mapAgendas(QuerySnapshot<Map<String, dynamic>> s) {
+    final seen = <String>{};
+    final list = <AgendaEvent>[];
+    for (final d in s.docs) {
+      final a = AgendaEvent.fromDoc(d.id, d.data());
+      final kunci = '${a.title}|${a.date.toIso8601String()}|${a.kelas ?? ''}';
+      if (!seen.add(kunci)) continue;
+      list.add(a);
+    }
+    return list..sort((a, b) => a.date.compareTo(b.date));
+  }
 
   Future<void> addAgenda(AgendaEvent a) =>
       db.collection('agendas').doc().set(a.toMap());
