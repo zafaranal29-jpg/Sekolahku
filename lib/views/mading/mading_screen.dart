@@ -9,6 +9,7 @@ import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/views/notif/notif_screen.dart';
 import 'package:sekolahku/widgets/photo_picker.dart';
+import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/models/academic.dart';
 
@@ -71,7 +72,14 @@ class _MadingScreenState extends State<MadingScreen> {
           StreamBuilder<List<Mading>>(
             stream: FirebaseService.i.madingsStream(),
             builder: (c, snap) {
-              if (!snap.hasData) return const LoadingBox();
+              if (!snap.hasData) {
+                return const Shimmer(
+                  child: Column(children: [
+                    SkeletonFeedCard(),
+                    SkeletonFeedCard(imageHeight: 96),
+                  ]),
+                );
+              }
               final me = Session.user;
               final all = snap.data ?? const <Mading>[];
               final list = all.where((m) {

@@ -5,8 +5,14 @@ import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
+import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/views/home/wali_child.dart';
+
+/// Bungkus isi layar: mode tab = Column, mode halaman = AppPage lengkap.
+Widget _layout(bool embedded, String judul, List<Widget> isi) => embedded
+    ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: isi)
+    : AppPage(judul, isi);
 
 /// Warna status absensi — satu sumber biar konsisten di seluruh layar.
 ///   Hadir = hijau, Sakit = amber, Izin = biru, Alpa = merah.
@@ -77,7 +83,10 @@ class _StatusChip extends StatelessWidget {
 
 /// Absensi (PRD F10).
 class AbsenScreen extends StatefulWidget {
-  const AbsenScreen({super.key});
+  /// true = tampil sebagai isi tab Akademik (tanpa AppPage/Scaffold/FAB).
+  final bool embedded;
+
+  const AbsenScreen({super.key, this.embedded = false});
   @override
   State<AbsenScreen> createState() => _AbsenScreenState();
 }
@@ -87,41 +96,72 @@ class _AbsenScreenState extends State<AbsenScreen> {
 
   bool get _isTeacher => Session.isGuru || Session.isAdmin;
 
+  /// Wali di dalam tab: WaliChildScope tetap dipakai, tapi tunggu anak aktif
+  /// dulu — versi memuatnya mengembalikan AppPage yang tak boleh ada di
+  /// dalam ListView milik tab Akademik.
+  Widget _embeddedWali(Widget Function(String nis) isi) =>
+      ValueListenableBuilder<ActiveChild>(
+        valueListenable: Session.child,
+        builder: (c, child, _) {
+          if (child.isEmpty) return const SkeletonList();
+          return WaliChildScope(
+            title: 'Absensi',
+            builder: (c, nis, nama, kelas) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [isi(nis)],
+            ),
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext c) {
     if (!_isTeacher) {
       if (Session.isWali) {
-        return WaliChildScope(
-          title: 'Absensi',
-          builder: (c, nis, nama, kelas) =>
-              AppPage('Absensi', [_Recap(nis: nis)]),
-        );
+        if (!widget.embedded) {
+          return WaliChildScope(
+            title: 'Absensi',
+            builder: (c, nis, nama, kelas) => AppPage('Absensi', [_Recap(nis: nis)]),
+          );
+        }
+        return _embeddedWali((nis) => _Recap(nis: nis));
       }
       final nis = Session.nis;
       if (nis == null || nis.isEmpty) {
-        return const AppPage('Absensi', [
+        return _layout(widget.embedded, 'Absensi', const [
           EmptyState('🔗', 'Belum ada anak tertaut'),
         ]);
       }
-      return AppPage('Absensi', [_Recap(nis: nis)]);
+      return _layout(widget.embedded, 'Absensi', [_Recap(nis: nis)]);
     }
-    return AppPage(
-      'Absensi',
-      [
-        Chips(const ['Rekap', 'Input absen'], input ? 1 : 0,
-            (i) => setState(() => input = i == 1)),
-        const SizedBox(height: 4),
-        if (input)
-          Column(children: [
-            const EmptyState('🗓️', 'Input absen per pertemuan',
-                sub: 'Pilih kelas & mapel, lalu tandai Hadir/Sakit/Izin/Alpa.'),
-            Btn('Mulai input absen', () => go(c, const AbsenForm())),
-          ])
-        else
-          _ClassRecap(),
-      ],
-      fab: input ? fabAdd(() => go(c, const AbsenForm())) : null,
-    );
+
+    final isi = <Widget>[
+      Chips(const ['Rekap', 'Input absen'], input ? 1 : 0,
+          (i) => setState(() => input = i == 1)),
+      const SizedBox(height: 4),
+      if (input)
+        Column(children: [
+          const EmptyState('🗓️', 'Input absen per pertemuan',
+              sub: 'Pilih kelas & mapel, lalu tandai Hadir/Sakit/Izin/Alpa.'),
+          Btn('Mulai input absen', () => go(c, const AbsenForm())),
+        ])
+      else
+        _ClassRecap(),
+      // Di tab Akademik tidak ada FAB, jadi jalan pintas input ditaruh di isi.
+      if (widget.embedded && !input)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Btn('Input absen kelas',
+              () => go(c, const AbsenForm()),
+              outlined: true, icon: Icons.add_rounded),
+        ),
+    ];
+    if (widget.embedded) {
+      return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch, children: isi);
+    }
+    return AppPage('Absensi', isi,
+        fab: input ? fabAdd(() => go(c, const AbsenForm())) : null);
   }
 }
 

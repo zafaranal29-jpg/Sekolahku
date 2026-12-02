@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:sekolahku/core/assets.dart';
@@ -6,6 +8,7 @@ import 'package:sekolahku/models/koperasi.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/widgets/photo_picker.dart';
+import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/models/role.dart';
 
@@ -16,7 +19,11 @@ import 'package:sekolahku/models/role.dart';
 /// bergaris kLine, aksen navy kPrimary, ikon garis Material (bukan emoji mentah).
 class KoperasiScreen extends StatefulWidget {
   final int initialTab;
-  const KoperasiScreen({super.key, this.initialTab = 0});
+
+  /// Opsional: sumber produk pengganti (dipakai widget test / pratinjau).
+  /// Bila null, layar memakai [FirebaseService.productsStream].
+  final Stream<List<Product>>? produkStream;
+  const KoperasiScreen({super.key, this.initialTab = 0, this.produkStream});
   @override
   State<KoperasiScreen> createState() => _KoperasiScreenState();
 }
@@ -25,6 +32,26 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
   late int tab = widget.initialTab;
   String _kategori = 'Semua';
   final Map<String, int> cart = {};
+
+  /// Satu langganan produk untuk seluruh umur layar.
+  ///
+  /// Dulu `productsStream()` dipanggil langsung di dalam `build`, jadi setiap
+  /// tap '+' membuat instance stream baru → StreamBuilder berlangganan ulang
+  /// dan menjalankan `get()` lagi ke Firestore. Sekarang stream dibuat sekali.
+  late final Stream<List<Product>> _products =
+      widget.produkStream ?? FirebaseService.i.productsStream();
+
+  /// Salinan produk terakhir dari stream — dipakai untuk menghitung total
+  /// keranjang di popup (tanpa perlu menunggu rebuild berikutnya).
+  List<Product> _produkCache = const [];
+
+  /// Satu-satunya popup "ditambahkan ke keranjang". Selalu diganti, tidak
+  /// pernah menumpuk antrean.
+  OverlayEntry? _cartToast;
+
+  /// Kunci bar keranjang sticky, dipakai untuk mengukur posisinya supaya
+  /// popup melayang tepat di atasnya.
+  final GlobalKey _cartBarKey = GlobalKey();
 
   /// Opsi ikon kategori produk di form.
   /// Nilainya tetap emoji supaya cocok dengan `iconForEmoji(...)` & data lama,
@@ -36,86 +63,175 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
   bool get _isStaff => Session.isKoperasi || Session.isAdmin;
 
   @override
+  void dispose() {
+    // Popup hidup di overlay global — wajib dilepas saat layar ditinggalkan,
+    // kalau tidak ia "hantu" di atas tab lain.
+    _removeCartToast();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext c) {
     final tabs = _isStaff
         ? ['Belanja', 'Pesanan', 'Kelola', 'Rekap']
         : ['Belanja', 'Pesanan'];
     if (tab >= tabs.length) tab = 0;
-    return AppPage(
-      'Koperasi',
-      [
-        Chips(tabs, tab, (i) => setState(() => tab = i)),
-        const SizedBox(height: 4),
-        if (tab == 0) _belanja(c),
-        if (tab == 1) _pesanan(c),
-        if (tab == 2 && _isStaff) _kelola(c),
-        if (tab == 3 && _isStaff) _rekap(c),
-      ],
-      fab: (tab == 2 && _isStaff) ? fabAdd(() => _editProduk(c, null)) : null,
+    // Produk dibaca sekali di level layar: grid Belanja dan bar keranjang
+    // memakai data yang sama, jadi tak ada dua langganan Firestore.
+    return StreamBuilder<List<Product>>(
+      stream: _products,
+      builder: (c, snap) {
+        final produk = (snap.data ?? const <Product>[])
+            .where((p) => p.active)
+            .toList();
+        _produkCache = produk;
+        return AppPage(
+          'Koperasi',
+          [
+            Chips(tabs, tab, (i) {
+              _removeCartToast();
+              setState(() => tab = i);
+            }),
+            const SizedBox(height: 4),
+            if (tab == 0) _belanja(c, produk: produk, siap: snap.hasData),
+            if (tab == 1) _pesanan(c),
+            if (tab == 2 && _isStaff) _kelola(c),
+            if (tab == 3 && _isStaff) _rekap(c),
+          ],
+          // Bar keranjang sticky: DI LUAR ListView (slot `bottom` AppPage),
+          // supaya menambah item tidak mengubah tinggi isi yang sedang
+          // di-scroll — inilah yang dulu membuat layar melompat.
+          bottom: (tab == 0 && cart.isNotEmpty) ? _cartBar(c) : null,
+          fab: (tab == 2 && _isStaff) ? fabAdd(() => _editProduk(c, null)) : null,
+        );
+      },
     );
   }
 
   // ---------------- Belanja ----------------
-  Widget _belanja(BuildContext c) => StreamBuilder<List<Product>>(
-        stream: FirebaseService.i.productsStream(),
-        builder: (c, snap) {
-          if (!snap.hasData) return const LoadingBox();
-          final products = (snap.data ?? []).where((p) => p.active).toList();
-          if (products.isEmpty) {
-            return const EmptyState('🛍️', 'Belum ada produk',
-                sub: 'Koperasi belum menambahkan produk.');
-          }
-          final total = _total(products);
-          final cats = <String>{'Semua', ...products.map((p) => p.cat)};
-          final shown = _kategori == 'Semua'
-              ? products
-              : products.where((p) => p.cat == _kategori).toList();
-          final width = (MediaQuery.sizeOf(c).width - 50) / 2;
-          return Column(children: [
-            Chips(cats.toList(), cats.toList().indexOf(_kategori),
-                (i) => setState(() => _kategori = cats.toList()[i])),
-            const SizedBox(height: 4),
-            // Grid rapi 2 kolom; tiap sel pakai FotoBox (foto produk atau
-            // placeholder ikon) supaya seragam dengan kartu lain.
-            Wrap(spacing: 10, runSpacing: 10, children: [
-              for (final p in shown)
-                SizedBox(width: width, child: _productCard(c, p)),
-            ]),
-            // Keranjang ringkas menempel di bawah daftar.
-            if (cart.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Card2(
-                color: kSoft,
-                child: Column(children: [
-                  Row(children: [
-                    const IconTile(Icons.shopping_cart_outlined, size: 38),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('Keranjang',
-                                style: TextStyle(fontWeight: FontWeight.w700)),
-                            Text(
-                                '${cart.values.fold(0, (a, b) => a + b)} item · ${rp(total)}',
-                                style: const TextStyle(
-                                    color: kMuted, fontSize: 11.5)),
-                          ]),
-                    ),
-                  ]),
-                  const SizedBox(height: 8),
-                  Btn('Checkout · ${rp(total)}', () => _checkout(c, products)),
-                ]),
-              ),
-            ],
-          ]);
-        },
-      );
+  Widget _belanja(BuildContext c,
+      {required List<Product> produk, required bool siap}) {
+    // Selagi produk pertama belum datang: kerangka grid 2 kolom + shimmer.
+    if (!siap) {
+      return const Shimmer(child: SkeletonProductGrid());
+    }
+    if (produk.isEmpty) {
+      return const EmptyState('🛍️', 'Belum ada produk',
+          sub: 'Koperasi belum menambahkan produk.');
+    }
+    final cats = <String>{'Semua', ...produk.map((p) => p.cat)};
+    final shown = _kategori == 'Semua'
+        ? produk
+        : produk.where((p) => p.cat == _kategori).toList();
+    final width = (MediaQuery.sizeOf(c).width - 50) / 2;
+    return Column(children: [
+      Chips(cats.toList(), cats.toList().indexOf(_kategori),
+          (i) => setState(() => _kategori = cats.toList()[i])),
+      const SizedBox(height: 4),
+      // Grid rapi 2 kolom; tiap sel pakai FotoBox (foto produk atau
+      // placeholder ikon) supaya seragam dengan kartu lain.
+      Wrap(spacing: 10, runSpacing: 10, children: [
+        for (final p in shown)
+          SizedBox(width: width, child: _productCard(c, p)),
+      ]),
+    ]);
+  }
 
-  int _total(List<Product> products) => cart.entries.fold(0, (sum, e) {
-        final p = products.firstWhere((x) => x.id == e.key);
-        return sum + p.price * e.value;
-      });
+  /// Bar keranjang ringkas yang menempel di bawah layar (di atas bottom nav),
+  /// bukan ikut tergulung bersama daftar produk.
+  Widget _cartBar(BuildContext c) {
+    final total = _total();
+    final item = cart.values.fold(0, (a, b) => a + b);
+    return Card2(
+      key: _cartBarKey,
+      color: kSoft,
+      child: Column(children: [
+        Row(children: [
+          const IconTile(Icons.shopping_cart_outlined, size: 38),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Keranjang',
+                      style: TextStyle(fontWeight: FontWeight.w700)),
+                  Text('$item item · ${rp(total)}',
+                      style: const TextStyle(color: kMuted, fontSize: 11.5)),
+                ]),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        Btn('Checkout · ${rp(total)}', () => _checkout(c)),
+      ]),
+    );
+  }
+
+  /// Total harga keranjang dari cache produk terakhir. Item yang produknya
+  /// hilang/nonaktif dilewati (dulu `firstWhere` bisa melempar StateError).
+  int _total() {
+    var sum = 0;
+    for (final e in cart.entries) {
+      final p = _cariProduk(e.key);
+      if (p != null) sum += p.price * e.value;
+    }
+    return sum;
+  }
+
+  Product? _cariProduk(String id) {
+    for (final p in _produkCache) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  /// Tambah satu item + popup melayang. Tidak menyentuh scroll sama sekali:
+  /// posisi item yang berubah hanya di dalam sel grid, dan bar keranjang ada
+  /// di luar area gulir.
+  void _tambahKeKeranjang(Product p) {
+    final qty = cart[p.id] ?? 0;
+    if (p.habis || qty >= p.stock) return;
+    setState(() => cart[p.id] = qty + 1);
+    _showCartToast(p);
+  }
+
+  /// Pasang (atau ganti) popup kecil di atas bar keranjang.
+  ///
+  /// Popup hidup di overlay, jadi tidak ikut layout halaman: menambah item
+  /// tidak menggeser apa pun. Entry lama langsung dibuang supaya tap beruntun
+  /// hanya menyisakan satu popup (tanpa antrean).
+  void _showCartToast(Product p) {
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    // Buang popup lama SEKARANG (bukan ditunda): tap cepat beruntun hanya
+    // menyisakan satu popup, tanpa antrean.
+    _removeCartToast();
+    late OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (_) => _CartToast(
+        product: p,
+        items: cart.values.fold(0, (a, b) => a + b),
+        total: _total(),
+        barKey: _cartBarKey,
+        onDismissed: () {
+          if (!identical(_cartToast, entry)) return;
+          _cartToast = null;
+          if (entry.mounted) entry.remove();
+        },
+      ),
+    );
+    _cartToast = entry;
+    overlay.insert(entry);
+  }
+
+  void _removeCartToast() {
+    final e = _cartToast;
+    _cartToast = null;
+    if (e == null) return;
+    // `mounted` belum true untuk entry yang di-insert di frame yang sama,
+    // jadi jangan dipakai sebagai penjaga — remove() sendiri idempoten di sini
+    // karena `_cartToast` selalu di-null-kan lebih dulu.
+    e.remove();
+  }
 
   /// Thumbnail produk: foto asli kalau ada, kalau imageUrl kosong placeholder
   /// `fastfood_outlined` (PRD F8). Selalu lewat `FotoBox` supaya seragam.
@@ -186,73 +302,80 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
             Text('Stok ${p.stock}',
                 style: const TextStyle(color: kMuted, fontSize: 10.5)),
             const SizedBox(height: 6),
-            Row(children: [
-              Expanded(
-                  child: Text(rp(p.price),
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 12.5,
-                          color: kPrimary))),
-              if (p.habis)
-                const Pill('Habis', bg: kRedBg, fg: kRed)
-              else if (qty == 0)
-                GestureDetector(
-                  onTap: () => setState(() => cart[p.id] = 1),
-                  child: Container(
-                      width: 28,
-                      height: 28,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                          color: kPrimary,
-                          borderRadius: BorderRadius.circular(9)),
-                      child: const Icon(Icons.add_rounded,
-                          size: 17, color: Colors.white)),
-                )
-              else
-                Row(mainAxisSize: MainAxisSize.min, children: [
+            // Tinggi baris aksi dikunci 28 px: tombol '+' (28), pil "Habis",
+            // dan baris −/qty/+ (22) jadi tidak mengubah tinggi kartu. Dulu
+            // tinggi kartu ikut berubah tiap tap, grid ikut reflow, dan
+            // posisi scroll tampak melompat.
+            SizedBox(
+              height: 28,
+              child: Row(children: [
+                Expanded(
+                    child: Text(rp(p.price),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12.5,
+                            color: kPrimary))),
+                if (p.habis)
+                  const Pill('Habis', bg: kRedBg, fg: kRed)
+                else if (qty == 0)
                   GestureDetector(
-                    onTap: () => setState(() {
-                      if (qty - 1 == 0) {
-                        cart.remove(p.id);
-                      } else {
-                        cart[p.id] = qty - 1;
-                      }
-                    }),
-                    child: const Icon(Icons.remove_circle_outline,
-                        size: 22, color: kMuted),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Text('$qty',
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                  ),
-                  GestureDetector(
-                    onTap: qty >= p.stock
-                        ? null
-                        : () => setState(() => cart[p.id] = qty + 1),
-                    child: Icon(Icons.add_circle,
-                        size: 22, color: qty >= p.stock ? kLine : kPrimary),
-                  ),
-                ]),
-            ]),
+                    onTap: () => _tambahKeKeranjang(p),
+                    child: Container(
+                        width: 28,
+                        height: 28,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                            color: kPrimary,
+                            borderRadius: BorderRadius.circular(9)),
+                        child: const Icon(Icons.add_rounded,
+                            size: 17, color: Colors.white)),
+                  )
+                else
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    GestureDetector(
+                      onTap: () => setState(() {
+                        if (qty - 1 == 0) {
+                          cart.remove(p.id);
+                        } else {
+                          cart[p.id] = qty - 1;
+                        }
+                      }),
+                      child: const Icon(Icons.remove_circle_outline,
+                          size: 22, color: kMuted),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text('$qty',
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                    GestureDetector(
+                      onTap: qty >= p.stock
+                          ? null
+                          : () => _tambahKeKeranjang(p),
+                      child: Icon(Icons.add_circle,
+                          size: 22, color: qty >= p.stock ? kLine : kPrimary),
+                    ),
+                  ]),
+              ]),
+            ),
           ]),
         ),
       ]),
     );
   }
 
-  Future<void> _checkout(BuildContext c, List<Product> products) async {
+  Future<void> _checkout(BuildContext c) async {
     String method = 'QRIS';
     String? proof;
     var busy = false;
-    final lines = cart.entries
-        .map((e) => OrderLine(
-              productId: e.key,
-              name: products.firstWhere((p) => p.id == e.key).name,
-              price: products.firstWhere((p) => p.id == e.key).price,
-              qty: e.value,
-            ))
-        .toList();
+    final lines = <OrderLine>[];
+    for (final e in cart.entries) {
+      // Lewati item yang produknya sudah hilang/nonaktif.
+      final p = _cariProduk(e.key);
+      if (p == null) continue;
+      lines.add(OrderLine(
+          productId: p.id, name: p.name, price: p.price, qty: e.value));
+    }
     final total = lines.fold(0, (s, e) => s + e.total);
 
     await showModalBottomSheet(
@@ -821,4 +944,171 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
       ),
     );
   }
+}
+
+/// Popup kecil yang melayang di atas bar keranjang: slide-up + fade-in,
+/// diam ±2 detik, lalu slide-down + fade-out. Hidup di dalam [OverlayEntry]
+/// sehingga tidak ikut layout, tidak menggeser apa pun di belakangnya.
+///
+/// [IgnorePointer] dipakai supaya popup tidak pernah "mencuri" tap dari
+/// tombol '+' di grid yang kebetulan berada di bawahnya.
+class _CartToast extends StatefulWidget {
+  const _CartToast({
+    required this.product,
+    required this.items,
+    required this.total,
+    required this.barKey,
+    required this.onDismissed,
+  });
+
+  final Product product;
+  final int items;
+  final int total;
+
+  /// Kunci bar keranjang sticky — dipakai untuk menaruh popup 12 px di atasnya.
+  final GlobalKey barKey;
+  final VoidCallback onDismissed;
+
+  @override
+  State<_CartToast> createState() => _CartToastState();
+}
+
+class _CartToastState extends State<_CartToast>
+    with SingleTickerProviderStateMixin {
+  static const _dur = Duration(milliseconds: 270);
+
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: _dur);
+  late final Animation<double> _fade = CurvedAnimation(
+    parent: _c,
+    curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeInCubic,
+  );
+  late final Animation<Offset> _slide =
+      Tween(begin: const Offset(0, .45), end: Offset.zero).animate(_fade);
+
+  Timer? _timer;
+  bool _closing = false;
+
+  /// Jarak popup dari tepi bawah layar; diukur setelah layout pertama karena
+  /// bar keranjang baru ikut terbangun di frame yang sama.
+  double _bottom = 96;
+
+  @override
+  void initState() {
+    super.initState();
+    // Diukur dulu, baru tampil: bar keranjang baru ikut terbangun di frame
+    // yang sama, jadi posisi pastinya baru diketahui setelah layout selesai.
+    // Dengan begitu popup tidak "melompat" dari posisi perkiraan.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final bar = widget.barKey.currentContext?.findRenderObject();
+      if (bar is RenderBox && bar.hasSize && bar.attached) {
+        final h = MediaQuery.sizeOf(context).height;
+        final top = bar.localToGlobal(Offset.zero).dy;
+        setState(() => _bottom = (h - top).clamp(0.0, h) + 12);
+      }
+      _c.forward();
+      _timer = Timer(const Duration(seconds: 2), _tutup);
+    });
+  }
+
+  Future<void> _tutup() async {
+    if (_closing || !mounted) return;
+    _closing = true;
+    await _c.reverse();
+    if (mounted) widget.onDismissed();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) => Positioned(
+        left: 20,
+        right: 20,
+        bottom: _bottom,
+        child: IgnorePointer(
+          child: FadeTransition(
+            opacity: _fade,
+            child: SlideTransition(
+              position: _slide,
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: kSurface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: kLine),
+                    boxShadow: const [
+                      BoxShadow(
+                          color: Color(0x1F0F172A),
+                          blurRadius: 18,
+                          offset: Offset(0, 6)),
+                    ],
+                  ),
+                  child: Row(children: [
+                    SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: FotoBox(widget.product.imageUrl,
+                          width: 40,
+                          height: 40,
+                          radius: 12,
+                          fallback: Icons.fastfood_outlined),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(widget.product.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 3),
+                            const Row(children: [
+                              Icon(Icons.check_circle_rounded,
+                                  size: 13, color: kGreen),
+                              SizedBox(width: 4),
+                              Expanded(
+                                child: Text('Ditambahkan ke keranjang',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        fontSize: 11, color: kMuted)),
+                              ),
+                            ]),
+                          ]),
+                    ),
+                    const SizedBox(width: 8),
+                    Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text('${widget.items} item',
+                              style: const TextStyle(
+                                  fontSize: 11,
+                                  color: kMuted,
+                                  fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 2),
+                          Text(rp(widget.total),
+                              style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: kPrimary)),
+                        ]),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }

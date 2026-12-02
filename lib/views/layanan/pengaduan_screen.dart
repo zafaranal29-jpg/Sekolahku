@@ -5,6 +5,7 @@ import 'package:sekolahku/models/layanan.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/widgets/photo_picker.dart';
+import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/models/role.dart';
 
@@ -29,7 +30,9 @@ class PengaduanScreen extends StatelessWidget {
           stream: FirebaseService.i
               .complaintsStream(mineUid: mine ? Session.uid : null),
           builder: (c, snap) {
-            if (!snap.hasData) return const LoadingBox();
+            if (!snap.hasData) {
+  return const Shimmer(child: SkeletonList(count: 4));
+}
             final list = snap.data ?? const <Complaint>[];
             if (list.isEmpty) {
               return const _Empty(Icons.handyman_outlined, 'Belum ada pengaduan',

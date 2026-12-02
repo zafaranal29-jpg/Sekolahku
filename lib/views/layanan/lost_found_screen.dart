@@ -5,6 +5,7 @@ import 'package:sekolahku/models/layanan.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/widgets/photo_picker.dart';
+import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/models/role.dart';
 
@@ -31,7 +32,9 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
           StreamBuilder<List<LfItem>>(
             stream: FirebaseService.i.lfItemsStream(),
             builder: (c, snap) {
-              if (!snap.hasData) return const LoadingBox();
+              if (!snap.hasData) {
+  return const Shimmer(child: SkeletonList(count: 4));
+}
               final list = (snap.data ?? []).where((i) {
                 if (filter == 'Semua') return i.status != 'Selesai';
                 if (filter == 'Selesai') return i.status == 'Selesai';
@@ -142,7 +145,9 @@ class LfDetail extends StatelessWidget {
       StreamBuilder<List<LfClaim>>(
         stream: FirebaseService.i.lfClaimsStream(),
         builder: (c, snap) {
-          if (!snap.hasData) return const LoadingBox();
+          if (!snap.hasData) {
+  return const Shimmer(child: SkeletonList(count: 4));
+}
           final list =
               (snap.data ?? []).where((x) => x.itemId == item.id).toList();
           if (list.isEmpty) {

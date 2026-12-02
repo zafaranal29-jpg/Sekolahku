@@ -5,6 +5,7 @@ import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/notif.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
+import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/models/role.dart';
 
@@ -53,7 +54,9 @@ class NotifScreen extends StatelessWidget {
           StreamBuilder<List<AppNotif>>(
             stream: FirebaseService.i.notifsStream(),
             builder: (c, snap) {
-              if (!snap.hasData) return const LoadingBox();
+              if (!snap.hasData) {
+  return const Shimmer(child: SkeletonList(count: 4));
+}
               final mine = (snap.data ?? []).where((n) => n.mine).toList();
               if (mine.isEmpty) {
                 return const _Empty(Icons.notifications_none_rounded,

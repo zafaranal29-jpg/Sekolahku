@@ -308,11 +308,46 @@ class FirebaseService {
   }) =>
       db.collection('users').doc(uid).update({'kelasAjar': kelasAjar});
 
-  Future<void> updateProfile({required String uid, String? name, String? phone}) =>
+  Future<void> updateProfile({
+    required String uid,
+    String? name,
+    String? phone,
+    String? photoUrl,
+  }) =>
       db.collection('users').doc(uid).update({
         if (name != null && name.isNotEmpty) 'name': name,
         if (phone != null) 'phone': phone,
+        if (photoUrl != null) 'photoUrl': photoUrl,
       });
+
+  /// Simpan preferensi notifikasi per kategori (merge, jadi tidak menimpa
+  /// kategori lain).
+  Future<void> setNotifPref(String key, bool value) async {
+    final uid = Session.uid;
+    if (uid == null) return;
+    await db.collection('users').doc(uid).set({
+      'notifPrefs': {key: value},
+    }, SetOptions(merge: true));
+  }
+
+  /// Ganti kata sandi: verifikasi sandi lama dulu (re-authenticate), baru ganti.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final u = auth.currentUser;
+    if (u == null || u.email == null) {
+      throw Exception('Sesi login tidak ditemukan, coba masuk ulang.');
+    }
+    final cred = EmailAuthProvider.credential(
+        email: u.email!, password: currentPassword);
+    await u.reauthenticateWithCredential(cred);
+    await u.updatePassword(newPassword);
+  }
+
+  /// Kirim tautan reset kata sandi ke email akun (jalur cadangan).
+  Future<void> sendResetEmail(String email) =>
+      auth.sendPasswordResetEmail(email: email.trim());
 
   /// Admin menetapkan / mencabut jabatan ketua organisasi (PRD F15).
   Future<void> setJabatan({

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
+import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 
 /// Pembungkus layar yang butuh "anak aktif" milik wali murid.
@@ -58,7 +59,8 @@ class WaliChildScope extends StatelessWidget {
                   (snap.data ?? const <ParentLink>[]).where((l) => l.approved).toList();
               if (approved.isEmpty) {
                 if (snap.connectionState == ConnectionState.waiting) {
-                  return AppPage(title, const [LoadingBox()]);
+                  return AppPage(
+                title, const [Shimmer(child: SkeletonProfile())]);
                 }
                 return empty ??
                     AppPage(title, const [

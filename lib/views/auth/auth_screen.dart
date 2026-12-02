@@ -372,12 +372,12 @@ class _LogoMark extends StatelessWidget {
   Widget build(BuildContext c) => Center(
         child: Column(children: [
           Container(
-            width: 70,
-            height: 70,
-            alignment: Alignment.center,
+            width: 76,
+            height: 76,
+            padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
                 color: kSurface,
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(22),
                 border: Border.all(color: kLine),
                 boxShadow: [
                   BoxShadow(
@@ -385,7 +385,10 @@ class _LogoMark extends StatelessWidget {
                       blurRadius: 18,
                       offset: const Offset(0, 8))
                 ]),
-            child: const Icon(Icons.school_rounded, size: 34, color: kPrimary),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.asset('assets/logo.png', fit: BoxFit.contain),
+            ),
           ),
           const SizedBox(height: 10),
           const Text('SEKOLAHKU',

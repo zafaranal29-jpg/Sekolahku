@@ -6,6 +6,7 @@ import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/views/notif/notif_screen.dart';
+import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/views/home/wali_child.dart';
 
@@ -97,7 +98,9 @@ class _KalenderScreenState extends State<KalenderScreen> {
           StreamBuilder<List<AgendaEvent>>(
             stream: FirebaseService.i.agendasStream(),
             builder: (c, snap) {
-              if (!snap.hasData) return const LoadingBox();
+              if (!snap.hasData) {
+  return const Shimmer(child: SkeletonList(count: 4));
+}
               final list = (snap.data ?? [])
                   .where(_visible)
                   .where((a) => selected == null ||

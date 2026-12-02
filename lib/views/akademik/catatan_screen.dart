@@ -4,9 +4,15 @@ import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
+import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/views/home/wali_child.dart';
+
+/// Bungkus isi layar: mode tab = Column, mode halaman = AppPage lengkap.
+Widget _layout(bool embedded, String judul, List<Widget> isi) => embedded
+    ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: isi)
+    : AppPage(judul, isi);
 
 /// Baris kecil ikon + teks untuk metadata catatan (NIS, waktu).
 Widget _meta(IconData icon, String text) => Row(mainAxisSize: MainAxisSize.min, children: [
@@ -20,12 +26,29 @@ Widget _meta(IconData icon, String text) => Row(mainAxisSize: MainAxisSize.min, 
 /// Visibilitas: `internal` (guru + wali kelas) atau `terlihat`
 /// (siswa + wali murid).
 class CatatanScreen extends StatelessWidget {
-  const CatatanScreen({super.key});
+  /// true = tampil sebagai isi tab Akademik (tanpa AppPage/Scaffold/FAB).
+  final bool embedded;
+
+  const CatatanScreen({super.key, this.embedded = false});
+
+  /// Wali di dalam tab: WaliChildScope tetap dipakai, tapi tunggu anak aktif
+  /// dulu — versi memuatnya mengembalikan AppPage yang tak boleh ada di
+  /// dalam ListView milik tab Akademik.
+  Widget _embeddedWali(String title) => ValueListenableBuilder<ActiveChild>(
+        valueListenable: Session.child,
+        builder: (c, child, _) {
+          if (child.isEmpty) return const SkeletonList();
+          return WaliChildScope(
+            title: title,
+            builder: (c, nis, nama, kelas) => _notesPage(nis),
+          );
+        },
+      );
 
   @override
   Widget build(BuildContext c) {
     if (Session.isGuru || Session.isAdmin) {
-      return AppPage('Catatan guru', [
+      final isi = <Widget>[
         const Padding(
           padding: EdgeInsets.only(bottom: 8),
           child: Text(
@@ -33,6 +56,11 @@ class CatatanScreen extends StatelessWidget {
             style: TextStyle(color: kMuted, fontSize: 12),
           ),
         ),
+        // Di tab Akademik tidak ada FAB, jadi tombol tulis ditaruh di isi.
+        if (embedded)
+          Btn('Tulis catatan baru',
+              () => go(c, const CatatanForm()),
+              outlined: true, icon: Icons.edit_rounded),
         StreamBuilder<List<TeacherNote>>(
           stream: FirebaseService.i.allNotes(),
           builder: (c, snap) {
@@ -42,8 +70,10 @@ class CatatanScreen extends StatelessWidget {
               notes = notes.where((n) => n.kelas == Session.waliKelas).toList();
             }
             if (notes.isEmpty) {
-              return const EmptyState('📝', 'Belum ada catatan',
-                  sub: 'Tekan tombol + untuk menulis catatan baru.');
+              return EmptyState('📝', 'Belum ada catatan',
+                  sub: embedded
+                      ? 'Tekan tombol tulis catatan di atas untuk memulai.'
+                      : 'Tekan tombol + untuk menulis catatan baru.');
             }
             return Column(children: [
               for (final n in notes)
@@ -88,25 +118,34 @@ class CatatanScreen extends StatelessWidget {
             ]);
           },
         ),
-      ], fab: fabAdd(() => go(c, const CatatanForm())));
+      ];
+      if (embedded) {
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch, children: isi);
+      }
+      return AppPage('Catatan guru', isi,
+          fab: fabAdd(() => go(c, const CatatanForm())));
     }
 
     if (Session.isWali) {
-      return WaliChildScope(
-        title: 'Catatan guru',
-        builder: (c, nis, nama, kelas) => _notesPage(nis),
-      );
+      if (!embedded) {
+        return WaliChildScope(
+          title: 'Catatan guru',
+          builder: (c, nis, nama, kelas) => _notesPage(nis),
+        );
+      }
+      return _embeddedWali('Catatan guru');
     }
     final nis = Session.nis;
     if (nis == null || nis.isEmpty) {
-      return const AppPage('Catatan guru', [
+      return _layout(embedded, 'Catatan guru', const [
         EmptyState('🔗', 'Belum ada anak tertaut'),
       ]);
     }
     return _notesPage(nis);
   }
 
-  Widget _notesPage(String nis) => AppPage('Catatan guru', [
+  Widget _notesPage(String nis) => _layout(embedded, 'Catatan guru', [
       StreamBuilder<List<TeacherNote>>(
         stream: FirebaseService.i.notesFor(nis, onlyVisible: true),
         builder: (c, snap) {

@@ -59,6 +59,12 @@ class AppUser implements AppUserLike {
   /// NIS anak yang terakhir dipilih wali murid (biar nggak reset tiap login).
   final String? lastChildNis;
 
+  /// Foto profil (URL Supabase Storage). Kosong = pakai avatar inisial.
+  final String? photoUrl;
+
+  /// Preferensi notifikasi per kategori (mading, nilai, absen, pesanan).
+  final Map<String, bool> notifPrefs;
+
   final String? info;
   final DateTime? createdAt;
 
@@ -77,6 +83,8 @@ class AppUser implements AppUserLike {
     this.kelasAjar = const [],
     this.phone,
     this.lastChildNis,
+    this.photoUrl,
+    this.notifPrefs = const {},
     this.info,
     this.createdAt,
   });
@@ -126,6 +134,8 @@ class AppUser implements AppUserLike {
         kelasAjar: kelasAjar ?? this.kelasAjar,
         phone: phone ?? this.phone,
         lastChildNis: lastChildNis,
+        photoUrl: photoUrl ?? this.photoUrl,
+        notifPrefs: notifPrefs,
         info: info ?? this.info,
         createdAt: createdAt,
       );
@@ -148,6 +158,12 @@ class AppUser implements AppUserLike {
           (d['kelasAjar'] as List?)?.map((e) => '$e').toList() ?? const [],
       phone: d['phone'] as String?,
       lastChildNis: d['lastChildNis'] as String?,
+      photoUrl: d['photoUrl'] as String?,
+      notifPrefs: <String, bool>{
+        for (final e in (d['notifPrefs'] as Map?)?.entries ??
+            const <MapEntry<String, dynamic>>[])
+          if (e.value is bool) '${e.key}': e.value as bool,
+      },
       info: d['info'] as String?,
       createdAt: parseTs(d['createdAt']),
     );
@@ -167,6 +183,8 @@ class AppUser implements AppUserLike {
         if (kelasAjar.isNotEmpty) 'kelasAjar': kelasAjar,
         if (jabatan != null) 'jabatan': jabatan!.toMap(),
         if (phone != null) 'phone': phone,
+        if (photoUrl != null) 'photoUrl': photoUrl,
+        if (notifPrefs.isNotEmpty) 'notifPrefs': notifPrefs,
         if (info != null) 'info': info,
       };
 }

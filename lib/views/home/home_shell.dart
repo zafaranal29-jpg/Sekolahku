@@ -11,6 +11,7 @@ import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/views/admin/pengguna_screen.dart';
 import 'package:sekolahku/views/admin/persetujuan_screen.dart';
 import 'package:sekolahku/views/akademik/absen_screen.dart';
+import 'package:sekolahku/views/akademik/akademik_screen.dart';
 import 'package:sekolahku/views/akademik/catatan_screen.dart';
 import 'package:sekolahku/views/akademik/nilai_screen.dart';
 import 'package:sekolahku/views/booking/booking_screen.dart';
@@ -22,6 +23,8 @@ import 'package:sekolahku/views/layanan/lost_found_screen.dart';
 import 'package:sekolahku/views/layanan/pengaduan_screen.dart';
 import 'package:sekolahku/views/mading/mading_screen.dart';
 import 'package:sekolahku/views/notif/notif_screen.dart';
+import 'package:sekolahku/views/profil/profil_screen.dart';
+import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 
 /// Satu tab pada bilah navigasi bawah.
@@ -85,7 +88,7 @@ class _HomeShellState extends State<HomeShell> {
       beranda,
       mading,
       kalender,
-      _Tab('Akademik', Icons.school_outlined, Icons.school_rounded, NilaiScreen()),
+      _Tab('Akademik', Icons.school_outlined, Icons.school_rounded, AkademikScreen()),
       layanan,
       koperasi,
     ];
@@ -270,69 +273,33 @@ class _SiswaHome extends StatelessWidget {
     final nis = Session.nis ?? '';
     return AppPage.named('Beranda', back: false,
         action: const _HeaderActions(), children: [
+      // Ring kehadiran saja — kartu statistik & aksi cepat dihapus
+      // supaya Beranda plek desain Stitch (langsung mading).
       StreamBuilder<List<Attendance>>(
         stream: FirebaseService.i.attendanceFor(nis),
         builder: (c, as) {
           final att = as.data ?? const <Attendance>[];
           final hadir = att.where((a) => a.status == 'Hadir').length;
           final pct = att.isEmpty ? 0 : (hadir * 100 / att.length).round();
-          return StreamBuilder<List<Grade>>(
-            stream: FirebaseService.i.gradesFor(nis),
-            builder: (c, gs) {
-              final grades = gs.data ?? const <Grade>[];
-              final avg = grades.isEmpty
-                  ? 0.0
-                  : grades.map((g) => g.nilai).reduce((a, b) => a + b) /
-                      grades.length;
-              return Column(children: [
-                _HomeHeader(
-                  sub: 'Semangat belajar hari ini!',
-                  ring: ProgressRing(
-                    value: pct / 100,
-                    label: '$pct%',
-                    sub: 'hadir',
-                    size: 66,
-                  ),
-                ),
-                Row(children: [
-                  statTile(
-                      icon: Icons.grading_rounded,
-                      value: grades.isEmpty ? '-' : avg.toStringAsFixed(1),
-                      label: 'Rata-rata',
-                      bg: kSoft),
-                  statTile(
-                      icon: Icons.fact_check_outlined,
-                      value: att.isEmpty ? '-' : '$pct%',
-                      label: 'Kehadiran',
-                      bg: kGreenBg,
-                      fg: kGreen),
-                  statTile(
-                      icon: Icons.event_available_outlined,
-                      value: '${att.length}',
-                      label: 'Pertemuan',
-                      bg: kYellowBg,
-                      fg: kAmber),
-                ]),
-              ]);
-            },
+          return _HomeHeader(
+            sub: 'Semangat belajar hari ini!',
+            ring: ProgressRing(
+              value: pct / 100,
+              label: '$pct%',
+              sub: 'hadir',
+              size: 66,
+            ),
           );
         },
       ),
-      _SectionTitle('Aksi cepat'),
-      _QuickGrid(items: [
-        (Icons.insights_rounded, 'Nilai saya', () => go(c, const NilaiScreen())),
-        (Icons.event_note_rounded, 'Absensi', () => go(c, const AbsenScreen())),
-        (Icons.sticky_note_2_outlined, 'Catatan guru',
-            () => go(c, const CatatanScreen())),
-        (Icons.backpack_outlined, 'Lost & found',
-            () => go(c, const LostFoundScreen())),
-      ]),
-      _SectionTitle('Agenda terdekat',
-          more: 'Kalender', onMore: () => go(c, const KalenderScreen())),
-      _AgendaPreview(kelas: Session.kelas),
+      const SizedBox(height: 6),
       _SectionTitle('Mading terbaru',
           more: 'Lihat semua', onMore: () => go(c, const MadingScreen())),
       const _MadingPreview(),
+      const SizedBox(height: 6),
+      _SectionTitle('Agenda terdekat',
+          more: 'Kalender', onMore: () => go(c, const KalenderScreen())),
+      _AgendaPreview(kelas: Session.kelas),
     ]);
   }
 }
@@ -347,30 +314,6 @@ class _GuruHome extends StatelessWidget {
             sub: Session.isWaliKelas
                 ? 'Wali kelas ${Session.waliKelas}'
                 : 'Guru ${(Session.user?.mapel ?? []).join(', ')}'),
-        StreamBuilder<List<Mading>>(
-          stream: FirebaseService.i.madingsStream(),
-          builder: (c, ms) {
-            final mine = (ms.data ?? [])
-                .where((m) => m.ownerUid == Session.uid)
-                .toList();
-            final menunggu =
-                mine.where((m) => m.status == 'Menunggu').length;
-            final terbit = mine.where((m) => m.status == 'Terbit').length;
-            return Row(children: [
-              statBox('$menunggu', 'Menunggu ACC', kYellowBg),
-              statBox('$terbit', 'Posting terbit', kGreenBg),
-              statBox('${mine.length}', 'Total posting', kSoft),
-            ]);
-          },
-        ),
-        const SizedBox(height: 8),
-        _SectionTitle('Aksi cepat'),
-        _QuickGrid(items: [
-          (Icons.insights_rounded, 'Input nilai', () => go(c, const NilaiScreen())),
-          (Icons.event_note_rounded, 'Input absen', () => go(c, const AbsenScreen())),
-          (Icons.sticky_note_2_outlined, 'Catatan guru', () => go(c, const CatatanScreen())),
-          (Icons.meeting_room_outlined, 'Booking fasilitas', () => go(c, const BookingScreen())),
-        ]),
         if (Session.isWaliKelas) ...[
           const SizedBox(height: 8),
           _SectionTitle('Tugas wali kelas'),
@@ -390,6 +333,10 @@ class _GuruHome extends StatelessWidget {
         const SizedBox(height: 8),
         _SectionTitle('Agenda terdekat'),
         _AgendaPreview(kelas: Session.waliKelas ?? Session.kelas),
+        const SizedBox(height: 6),
+        _SectionTitle('Mading terbaru',
+            more: 'Lihat semua', onMore: () => go(c, const MadingScreen())),
+        const _MadingPreview(),
       ]);
 }
 
@@ -419,7 +366,7 @@ class _WaliHomeState extends State<_WaliHome> {
               return Column(children: [
                 const EmptyState('🔗', 'Belum ada anak tertaut',
                     sub: 'Ajukan tautan anak, lalu tunggu persetujuan wali kelas.'),
-                Btn('Ajukan tautan anak', () => _showLinkSheet(c)),
+                Btn('Ajukan tautan anak', () => showAjukanTautanSheet(c)),
                 if (pending.isNotEmpty)
                   Card2(
                     child: Column(
@@ -485,16 +432,12 @@ class _WaliHomeState extends State<_WaliHome> {
           },
         ),
         const SizedBox(height: 8),
-        _SectionTitle('Aksi cepat'),
-        _QuickGrid(items: [
-          (Icons.grading_rounded, 'Nilai anak', () => go(c, const NilaiScreen())),
-          (Icons.fact_check_outlined, 'Absensi anak', () => go(c, const AbsenScreen())),
-          (Icons.sticky_note_2_outlined, 'Catatan guru', () => go(c, const CatatanScreen())),
-          (Icons.forum_outlined, 'Lapor & aspirasi', () => go(c, const AspirasiScreen())),
-        ]),
-        const SizedBox(height: 8),
         _SectionTitle('Agenda akademik'),
         _AgendaPreview(kelas: null),
+        const SizedBox(height: 6),
+        _SectionTitle('Mading terbaru',
+            more: 'Lihat semua', onMore: () => go(c, const MadingScreen())),
+        const _MadingPreview(),
       ]);
 }
 
@@ -520,31 +463,6 @@ class _ChildSummary extends StatelessWidget {
             ),
             const Pill('Tertaut', bg: kGreenBg, fg: kGreen),
           ]),
-        ),
-        StreamBuilder<List<Grade>>(
-          stream: FirebaseService.i.gradesFor(link.nis),
-          builder: (c, gs) {
-            final grades = gs.data ?? const <Grade>[];
-            final avg = grades.isEmpty
-                ? 0.0
-                : grades.map((g) => g.nilai).reduce((a, b) => a + b) /
-                    grades.length;
-            return StreamBuilder<List<Attendance>>(
-              stream: FirebaseService.i.attendanceFor(link.nis),
-              builder: (c, as) {
-                final att = as.data ?? const <Attendance>[];
-                final hadir = att.where((a) => a.status == 'Hadir').length;
-                final pct =
-                    att.isEmpty ? 0 : (hadir * 100 / att.length).round();
-                return Row(children: [
-                  statBox(grades.isEmpty ? '-' : avg.toStringAsFixed(1),
-                      'Rata-rata', kSoft),
-                  statBox(att.isEmpty ? '-' : '$pct%', 'Kehadiran', kGreenBg),
-                  statBox('${grades.length}', 'Nilai', kYellowBg),
-                ]);
-              },
-            );
-          },
         ),
       ]);
 }
@@ -751,162 +669,15 @@ class _MenuTab extends StatelessWidget {
 }
 
 // =====================================================================
-// AKUN
+// AKUN / PROFIL
 // =====================================================================
 
+/// Tab & halaman Profil memakai layar bersama [ProfilScreen].
 class _AkunTab extends StatelessWidget {
   const _AkunTab();
-
   @override
-  Widget build(BuildContext c) {
-    final u = Session.user;
-    final initial = Session.name.isEmpty
-        ? '?'
-        : Session.name.trim().characters.first.toUpperCase();
-    return AppPage.named('Profil', back: true, children: [
-      GCard(
-        child: Row(children: [
-          Container(
-            width: 62,
-            height: 62,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: .16),
-                borderRadius: BorderRadius.circular(20)),
-            child: Text(initial,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800)),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(Session.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 17.5,
-                          fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 2),
-                  Text(u?.email ?? '-',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: Colors.white70, fontSize: 11.5)),
-                  const SizedBox(height: 8),
-                  Pill(roleLabel(Session.role),
-                      bg: Colors.white24, fg: Colors.white),
-                ]),
-          ),
-        ]),
-      ),
-      const SectionHead('Informasi akun'),
-      Card2(
-        child: Column(children: [
-          kv('Nama', Session.name),
-          kv('Role', roleLabel(Session.role)),
-          if (u?.nis != null) kv('NIS', u!.nis!),
-          if (u?.kelas != null) kv('Kelas', u!.kelas!),
-          if (u?.nip != null) kv('NIP', u!.nip!),
-          if (u?.waliKelas != null) kv('Wali kelas', u!.waliKelas!),
-          if (u?.jabatan != null) kv('Jabatan', u!.jabatan!.label),
-          if (u?.mapel.isNotEmpty ?? false) kv('Mapel', u!.mapel.join(', ')),
-          if (u?.kelasAjar.isNotEmpty ?? false)
-            kv('Kelas ajar', u!.kelasAjar.join(', ')),
-          if (u?.phone != null && u!.phone!.isNotEmpty) kv('No. HP', u.phone!),
-        ]),
-      ),
-      const SectionHead('Lainnya'),
-      tileCard(
-        icon: Icons.notifications_none_rounded,
-        title: 'Notifikasi',
-        sub: 'Pengumuman, persetujuan, dan pesanan',
-        bg: kYellowBg,
-        fg: kAmber,
-        onTap: () => go(c, const NotifScreen()),
-      ),
-      tileCard(
-        icon: Icons.support_agent_rounded,
-        title: 'Pusat layanan',
-        sub: 'Pengaduan fasilitas, aspirasi, lost & found',
-        bg: kGreenBg,
-        fg: kGreen,
-        onTap: () => go(c, const LayananScreen()),
-      ),
-      tileCard(
-        icon: Icons.info_outline_rounded,
-        title: 'Tentang aplikasi',
-        sub: 'Versi aplikasi & info sekolah',
-        bg: kSoft,
-        onTap: () => _tentangApp(c),
-      ),
-      const SizedBox(height: 14),
-      Btn('Keluar', () async {
-        final nav = Navigator.of(c, rootNavigator: true);
-        await FirebaseService.i.logout();
-        if (!c.mounted) return;
-        // Tunggu satu frame: halaman ini masih dipakai sebagai context navigasi,
-        // kalau langsung dibuang dari dalam callback-nya sendiri Flutter bisa
-        // melempar assert `_dependents.isEmpty` (layar merah) di mode debug.
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          nav.pushNamedAndRemoveUntil('/auth', (r) => false);
-        });
-      }, outlined: true),
-    ]);
-  }
+  Widget build(BuildContext c) => const ProfilScreen();
 }
-
-/// Dialog "Tentang aplikasi" versi kita sendiri — tanpa halaman lisensi
-/// bawaan Flutter (isi lisensi package tidak relevan buat pengguna sekolah).
-Future<void> _tentangApp(BuildContext c) => showDialog(
-      context: c,
-      builder: (d) => AlertDialog(
-        backgroundColor: kSurface,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(kRCard)),
-        titlePadding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
-        contentPadding: const EdgeInsets.fromLTRB(22, 12, 22, 0),
-        actionsPadding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
-        title: Row(children: [
-          Container(
-              width: 42,
-              height: 42,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                  color: kSoft, borderRadius: BorderRadius.circular(13)),
-              child: const Icon(Icons.school_rounded, color: kPrimary, size: 22)),
-          const SizedBox(width: 12),
-          const Expanded(
-              child: Text('SekolahKu',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17))),
-        ]),
-        content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                  'Mading, kalender, nilai, absensi, layanan, dan koperasi '
-                  'sekolah dalam satu aplikasi.',
-                  style:
-                      TextStyle(color: kMuted, fontSize: 12.5, height: 1.5)),
-              const SizedBox(height: 14),
-              kv('Versi', '1.0'),
-              kv('Tahun ajaran', '2025/2026'),
-              kv('Sekolah', 'SMP–SMA SekolahKu · Bekasi'),
-            ]),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(d),
-              child: const Text('Tutup',
-                  style: TextStyle(
-                      color: kPrimary, fontWeight: FontWeight.w800))),
-        ],
-      ),
-    );
 
 // =====================================================================
 // KOMPONEN KECIL
@@ -983,7 +754,9 @@ class _AgendaPreview extends StatelessWidget {
   Widget build(BuildContext c) => StreamBuilder<List<AgendaEvent>>(
         stream: FirebaseService.i.agendasStream(),
         builder: (c, snap) {
-          if (!snap.hasData) return const LoadingBox();
+          if (!snap.hasData) {
+            return const Shimmer(child: SkeletonList(count: 3, hasLeading: false));
+          }
           final now = DateTime.now();
           final list = (snap.data ?? [])
               .where((a) =>
@@ -1031,7 +804,9 @@ class _MadingPreview extends StatelessWidget {
   Widget build(BuildContext c) => StreamBuilder<List<Mading>>(
         stream: FirebaseService.i.madingsStream(),
         builder: (c, snap) {
-          if (!snap.hasData) return const LoadingBox();
+          if (!snap.hasData) {
+  return const Shimmer(child: SkeletonList(count: 4));
+}
           final list = (snap.data ?? [])
               .where((m) => Session.user != null && m.visibleTo(Session.user!))
               .take(2)
@@ -1082,88 +857,4 @@ class _MadingPreview extends StatelessWidget {
           ]);
         },
       );
-}
-
-void _showLinkSheet(BuildContext c) {
-  final nis = TextEditingController();
-  final nama = TextEditingController();
-  String? kelas;
-  showModalBottomSheet(
-    context: c,
-    isScrollControlled: true,
-    builder: (sheetContext) => Padding(
-      padding: EdgeInsets.fromLTRB(
-          20, 20, 20, MediaQuery.viewInsetsOf(sheetContext).bottom + 20),
-      child: StatefulBuilder(
-        builder: (sheetContext, setSheet) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Ajukan tautan anak',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            const Text('Wali kelas akan memverifikasi data ini.',
-                style: TextStyle(color: kMuted, fontSize: 12)),
-            const SizedBox(height: 12),
-            Field('Nama anak', controller: nama),
-            Field('NIS anak', controller: nis),
-            StreamBuilder<List<SchoolClass>>(
-              stream: FirebaseService.i.classesStream(),
-              builder: (c2, snap) {
-                final items = (snap.data ?? [])
-                    .map((e) => e.nama)
-                    .where((e) => e.isNotEmpty)
-                    .toList();
-                // Kosong berarti admin belum membuat kelas — jangan tampilkan
-                // kelas karangan.
-                final opts = items;
-                return DropdownButtonFormField<String>(
-                  initialValue: kelas,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: 'Kelas anak',
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(18)),
-                  ),
-                  items: [
-                    for (final k in opts)
-                      DropdownMenuItem(value: k, child: Text(k)),
-                  ],
-                  onChanged: (v) => setSheet(() => kelas = v),
-                );
-              },
-            ),
-            const SizedBox(height: 12),
-            Btn('Kirim pengajuan', () async {
-              if (nis.text.trim().isEmpty ||
-                  nama.text.trim().isEmpty ||
-                  kelas == null) {
-                toast(sheetContext, 'Lengkapi data anak');
-                return;
-              }
-              try {
-                await FirebaseService.i.requestLink(
-                  nis: nis.text.trim(),
-                  studentName: nama.text.trim(),
-                  kelas: kelas!,
-                );
-                if (sheetContext.mounted) {
-                  Navigator.pop(sheetContext);
-                  toast(c, 'Pengajuan terkirim, menunggu wali kelas');
-                }
-              } catch (e) {
-                final msg = e
-                    .toString()
-                    .replaceFirst('Exception: ', '')
-                    .replaceFirst('Exception', 'Gagal');
-                if (sheetContext.mounted) toast(sheetContext, msg);
-              }
-            }),
-          ],
-        ),
-      ),
-    ),
-  );
 }

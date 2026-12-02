@@ -5,6 +5,7 @@ import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/user.dart';
 import 'package:sekolahku/services/firebase_service.dart';
+import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 
 /// Manajemen pengguna, kelas, siswa, dan jabatan (PRD F12, F15).
@@ -105,7 +106,9 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
         StreamBuilder<List<AppUser>>(
           stream: FirebaseService.i.usersStream(),
           builder: (c, snap) {
-            if (!snap.hasData) return const LoadingBox();
+            if (!snap.hasData) {
+  return const Shimmer(child: SkeletonList(count: 4));
+}
             final all = snap.data ?? const <AppUser>[];
             final list = all
                 .where((u) =>
@@ -424,7 +427,9 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
         StreamBuilder<List<Student>>(
           stream: FirebaseService.i.studentsStream(),
           builder: (c, snap) {
-            if (!snap.hasData) return const LoadingBox();
+            if (!snap.hasData) {
+  return const Shimmer(child: SkeletonList(count: 4));
+}
             final students = snap.data ?? const <Student>[];
             if (students.isEmpty) {
               return const EmptyState('🧑‍🎓', 'Belum ada siswa',

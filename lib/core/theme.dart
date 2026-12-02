@@ -19,6 +19,7 @@ const kLine = Color(0xFFE5E9F0); // garis kartu / field
 const kField = Color(0xFFEDF2FB); // isian field (biru sangat lembut, ikut Stitch)
 
 const kSoft = Color(0xFFEAF1FB); // biru sangat lembut (chip halus)
+const kSkeleton = Color(0xFFE8EDF6); // balok skeleton saat memuat data
 const kGreen = Color(0xFF16A34A);
 const kGreenBg = Color(0xFFE7F6EC);
 const kAmber = Color(0xFFB7791F);

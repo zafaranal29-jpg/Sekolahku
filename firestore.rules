@@ -83,11 +83,12 @@ service cloud.firestore {
         || (iAmWaliKelas()
             && resource.data.get('role', '') == 'wali'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']))
-        // Wali murid boleh memperbarui profilnya sendiri + mengingat anak
-        // terakhir yang dibuka (`lastChildNis`).
+        // Setiap pengguna boleh memperbarui profilnya sendiri: nama, no. HP,
+        // foto profil, preferensi notifikasi, dan anak terakhir yang dibuka.
         || (request.auth.uid == uid
             && request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly(['name', 'phone', 'lastChildNis']))
+                .hasOnly(['name', 'phone', 'photoUrl', 'notifPrefs',
+                          'lastChildNis']))
       );
 
       allow delete: if iAmAdmin();

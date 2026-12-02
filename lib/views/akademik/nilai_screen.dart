@@ -5,8 +5,16 @@ import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
+import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/views/home/wali_child.dart';
+
+/// Bungkus isi layar. Di mode tab (`embedded`) cuma Column — biar bisa
+/// ditumpuk di ListView milik Akademik tanpa Scaffold kedua. Di mode halaman
+/// biasa tetap AppPage lengkap dengan judul + tombol kembali.
+Widget _layout(bool embedded, String judul, List<Widget> isi) => embedded
+    ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: isi)
+    : AppPage(judul, isi);
 
 /// Nilai (PRD F9).
 ///
@@ -14,7 +22,10 @@ import 'package:sekolahku/views/home/wali_child.dart';
 /// - Guru: input nilai per siswa + rekap; wali kelas melihat rekap kelasnya.
 /// - Admin: rekap semua.
 class NilaiScreen extends StatefulWidget {
-  const NilaiScreen({super.key});
+  /// true = tampil sebagai isi tab Akademik (tanpa AppPage/Scaffold/FAB).
+  final bool embedded;
+
+  const NilaiScreen({super.key, this.embedded = false});
   @override
   State<NilaiScreen> createState() => _NilaiScreenState();
 }
@@ -25,39 +36,72 @@ class _NilaiScreenState extends State<NilaiScreen> {
 
   bool get _isTeacher => Session.isGuru || Session.isAdmin;
 
+  /// Wali di dalam tab: tetap pakai [WaliChildScope], tapi kalau anak aktif
+  /// belum siap kita tampilkan skeleton dulu. Alasannya, WaliChildScope
+  /// mengembalikan AppPage saat masih memuat — AppPage di dalam ListView
+  /// (mode embedded) bakal meledak karena tinggi tak terbatas.
+  Widget _embeddedWali(Widget Function(String nis, String nama) isi) =>
+      ValueListenableBuilder<ActiveChild>(
+        valueListenable: Session.child,
+        builder: (c, child, _) {
+          if (child.isEmpty) return const SkeletonList();
+          return WaliChildScope(
+            title: 'Nilai',
+            builder: (c, nis, nama, kelas) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [isi(nis, nama)],
+            ),
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext c) {
     if (!_isTeacher) {
       if (Session.isWali) {
-        return WaliChildScope(
-          title: 'Nilai',
-          builder: (c, nis, nama, kelas) =>
-              AppPage('Nilai', [_StudentGrades(nis: nis, nama: nama)]),
-        );
+        if (!widget.embedded) {
+          return WaliChildScope(
+            title: 'Nilai',
+            builder: (c, nis, nama, kelas) =>
+                AppPage('Nilai', [_StudentGrades(nis: nis, nama: nama)]),
+          );
+        }
+        return _embeddedWali((nis, nama) => _StudentGrades(nis: nis, nama: nama));
       }
       final nis = Session.nis;
       if (nis == null || nis.isEmpty) {
-        return const AppPage('Nilai', [
+        return _layout(widget.embedded, 'Nilai', const [
           EmptyState('🔗', 'Belum ada anak tertaut',
               sub: 'Tautkan akun dengan anak Anda terlebih dahulu.'),
         ]);
       }
-      return AppPage('Nilai', [_StudentGrades(nis: nis, nama: Session.name)]);
+      return _layout(widget.embedded, 'Nilai',
+          [_StudentGrades(nis: nis, nama: Session.name)]);
     }
 
-    return AppPage(
-      'Nilai',
-      [
-        Chips(const ['Rekap', 'Input nilai'], inputMode ? 1 : 0,
-            (i) => setState(() => inputMode = i == 1)),
-        const SizedBox(height: 4),
-        if (inputMode)
-          _InputHint(onAdd: () => go(c, const NilaiForm()))
-        else
-          _TeacherRecap(kelas: kelas, onKelas: (v) => setState(() => kelas = v)),
-      ],
-      fab: inputMode ? fabAdd(() => go(c, const NilaiForm())) : null,
-    );
+    final isi = <Widget>[
+      Chips(const ['Rekap', 'Input nilai'], inputMode ? 1 : 0,
+          (i) => setState(() => inputMode = i == 1)),
+      const SizedBox(height: 4),
+      if (inputMode)
+        _InputHint(onAdd: () => go(c, const NilaiForm()))
+      else
+        _TeacherRecap(kelas: kelas, onKelas: (v) => setState(() => kelas = v)),
+      // Di tab Akademik tidak ada FAB, jadi jalan pintas input ditaruh di isi.
+      if (widget.embedded && !inputMode)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Btn('Input nilai siswa',
+              () => go(c, const NilaiForm()),
+              outlined: true, icon: Icons.add_rounded),
+        ),
+    ];
+    if (widget.embedded) {
+      return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch, children: isi);
+    }
+    return AppPage('Nilai', isi,
+        fab: inputMode ? fabAdd(() => go(c, const NilaiForm())) : null);
   }
 }
 

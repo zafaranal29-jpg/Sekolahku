@@ -4,6 +4,7 @@ import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/layanan.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
+import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/models/role.dart';
 
@@ -40,7 +41,9 @@ class AspirasiScreen extends StatelessWidget {
                     'Tidak bisa memuat aspirasi',
                     sub: 'Periksa izin akses atau coba lagi.');
               }
-              if (!snap.hasData) return const LoadingBox();
+              if (!snap.hasData) {
+  return const Shimmer(child: SkeletonList(count: 4));
+}
               final list = snap.data ?? const <Aspiration>[];
               if (list.isEmpty) {
                 return const _Empty(Icons.forum_outlined, 'Belum ada aspirasi',

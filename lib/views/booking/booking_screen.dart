@@ -4,6 +4,7 @@ import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/layanan.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
+import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/models/role.dart';
 
@@ -63,7 +64,9 @@ class BookingScreen extends StatelessWidget {
           stream: FirebaseService.i
               .bookingsStream(mineUid: mine ? Session.uid : null),
           builder: (c, snap) {
-            if (!snap.hasData) return const LoadingBox();
+            if (!snap.hasData) {
+  return const Shimmer(child: SkeletonList(count: 4));
+}
             final list = snap.data ?? const <BookingReq>[];
             if (list.isEmpty) {
               return const EmptyState('📆', 'Belum ada booking',

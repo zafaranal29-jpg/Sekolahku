@@ -7,6 +7,7 @@ import 'package:sekolahku/models/layanan.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/models/user.dart';
 import 'package:sekolahku/services/firebase_service.dart';
+import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/models/role.dart';
 
@@ -101,7 +102,9 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
   Widget _akun(BuildContext c) => StreamBuilder<List<AppUser>>(
         stream: FirebaseService.i.usersStream(),
         builder: (c, snap) {
-          if (!snap.hasData) return const LoadingBox();
+          if (!snap.hasData) {
+  return const Shimmer(child: SkeletonList(count: 4));
+}
           final list = (snap.data ?? [])
               .where((u) => u.role.name == 'wali' && !u.active)
               .toList();
@@ -175,7 +178,9 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
             waliKelasUid:
                 (Session.isWaliKelas && !Session.isAdmin) ? Session.uid : null),
         builder: (c, snap) {
-          if (!snap.hasData) return const LoadingBox();
+          if (!snap.hasData) {
+  return const Shimmer(child: SkeletonList(count: 4));
+}
           var list =
               (snap.data ?? []).where((l) => l.status == 'Menunggu').toList();
           if (Session.isWaliKelas) {
@@ -240,7 +245,9 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
   Widget _mading(BuildContext c) => StreamBuilder<List<Mading>>(
         stream: FirebaseService.i.madingsStream(),
         builder: (c, snap) {
-          if (!snap.hasData) return const LoadingBox();
+          if (!snap.hasData) {
+  return const Shimmer(child: SkeletonList(count: 4));
+}
           final list =
               (snap.data ?? []).where((m) => m.status == 'Menunggu').toList();
           if (list.isEmpty) {
@@ -314,7 +321,9 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
   Widget _booking(BuildContext c) => StreamBuilder<List<BookingReq>>(
         stream: FirebaseService.i.bookingsStream(),
         builder: (c, snap) {
-          if (!snap.hasData) return const LoadingBox();
+          if (!snap.hasData) {
+  return const Shimmer(child: SkeletonList(count: 4));
+}
           final list =
               (snap.data ?? []).where((b) => b.status == 'Menunggu').toList();
           if (list.isEmpty) {
