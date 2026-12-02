@@ -22,7 +22,6 @@ import 'package:sekolahku/views/layanan/aspirasi_screen.dart';
 import 'package:sekolahku/views/layanan/lost_found_screen.dart';
 import 'package:sekolahku/views/layanan/pengaduan_screen.dart';
 import 'package:sekolahku/views/mading/mading_screen.dart';
-import 'package:sekolahku/views/notif/notif_screen.dart';
 import 'package:sekolahku/views/profil/profil_screen.dart';
 import 'package:sekolahku/widgets/animations.dart';
 import 'package:sekolahku/widgets/skeleton.dart';

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
-import 'package:sekolahku/models/content.dart';
 import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/models/user.dart';
