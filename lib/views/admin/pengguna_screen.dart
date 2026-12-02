@@ -5,6 +5,7 @@ import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/user.dart';
 import 'package:sekolahku/services/firebase_service.dart';
+import 'package:sekolahku/widgets/confirm.dart';
 import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 
@@ -462,6 +463,13 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
                       icon: const Icon(Icons.delete_outline_rounded,
                           size: 18, color: kRed),
                       onPressed: () async {
+                        // Hapus siswa ikut mencabut nilai & absensinya — tanya
+                        // dulu sebelum jalan.
+                        final ya = await konfirmasiHapus(c,
+                            judul: 'Hapus siswa?',
+                            pesan:
+                                '${s.name} (${s.kelas} · NIS ${s.nis}) beserta datanya akan dihapus permanen.');
+                        if (!ya) return;
                         await FirebaseService.i.deleteStudent(s.nis);
                         if (c.mounted) toast(c, 'Siswa dihapus');
                       },

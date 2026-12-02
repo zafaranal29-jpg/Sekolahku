@@ -8,6 +8,7 @@ import 'package:sekolahku/models/koperasi.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/widgets/photo_picker.dart';
+import 'package:sekolahku/widgets/confirm.dart';
 import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/models/role.dart';
@@ -934,6 +935,11 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                 }),
                 if (p != null)
                   Btn('Hapus produk', () async {
+                    final ya = await konfirmasiHapus(sheet,
+                        judul: 'Hapus produk?',
+                        pesan:
+                            '${p.name} akan dihapus dari katalog koperasi. Riwayat pesanan lama tidak berubah.');
+                    if (!ya) return;
                     await FirebaseService.i.deleteProduct(p.id);
                     if (sheet.mounted) Navigator.pop(sheet);
                   }, outlined: true),

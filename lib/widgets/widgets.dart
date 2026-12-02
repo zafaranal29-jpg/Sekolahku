@@ -1,17 +1,20 @@
 import 'dart:math';
+import 'package:sekolahku/widgets/skeleton.dart';
 
 import 'package:flutter/material.dart' hide Page;
 
 import 'package:sekolahku/core/theme.dart';
+import 'package:sekolahku/widgets/animations.dart';
 
 class GCard extends StatelessWidget {
   final Widget child;
   final EdgeInsets padding;
-  const GCard({super.key, required this.child, this.padding = const EdgeInsets.all(18)});
+  final VoidCallback? onTap;
+  const GCard({super.key, required this.child, this.padding = const EdgeInsets.all(18), this.onTap});
   @override
   Widget build(BuildContext c) => Container(
       margin: const EdgeInsets.only(bottom: 14),
-      padding: padding,
+      clipBehavior: onTap == null ? Clip.none : Clip.antiAlias,
       decoration: BoxDecoration(
           gradient: gradient,
           borderRadius: BorderRadius.circular(22),
@@ -21,7 +24,15 @@ class GCard extends StatelessWidget {
                 blurRadius: 18,
                 offset: const Offset(0, 8))
           ]),
-      child: child);
+      child: onTap == null
+          ? Padding(padding: padding, child: child)
+          // Ripple tetap terlihat di atas gradien karena Material-nya transparan.
+          : Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                  borderRadius: BorderRadius.circular(22),
+                  onTap: onTap,
+                  child: Padding(padding: padding, child: child))));
 }
 
 class Card2 extends StatelessWidget {
@@ -203,24 +214,72 @@ class Btn extends StatelessWidget {
     ]);
     return Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: SizedBox(
-            width: double.infinity, height: 52,
-            child: outlined
-                ? OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                        shape: shape,
-                        backgroundColor: kSurface,
-                        foregroundColor: kPrimary,
-                        side: const BorderSide(color: kLine, width: 1.4)),
-                    onPressed: onTap,
-                    child: child)
-                : FilledButton(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: onTap == null ? kMuted : kPrimary,
-                        shape: shape),
-                    onPressed: onTap,
-                    child: child)));
+        child: TekanSkala(
+            enabled: onTap != null,
+            child: SizedBox(
+                width: double.infinity, height: 52,
+                child: outlined
+                    ? OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                            shape: shape,
+                            backgroundColor: kSurface,
+                            foregroundColor: kPrimary,
+                            side: const BorderSide(color: kLine, width: 1.4)),
+                        onPressed: onTap,
+                        child: child)
+                    : FilledButton(
+                        style: FilledButton.styleFrom(
+                            backgroundColor: onTap == null ? kMuted : kPrimary,
+                            shape: shape),
+                        onPressed: onTap,
+                        child: child))));
   }
+}
+
+/// Efek "tombol turun" ala [PressScale], tapi memakai [Listener] alih-alih
+/// [GestureDetector].
+///
+/// Alasannya penting: tombol sudah punya InkWell sendiri. GestureDetector yang
+/// dibungkuskan di dalam tombol akan memenangkan arena gesture (ripple mati,
+/// onPressed tak pernah dipanggil), dan yang dibungkuskan di luar tetap merebut
+/// tap setelah 100 ms (deadline kPressTimeout → accepted). [Listener] hanya
+/// mengintip pointer tanpa bertanding, jadi ripple & onTap tetap utuh.
+class TekanSkala extends StatefulWidget {
+  const TekanSkala({
+    super.key,
+    required this.child,
+    this.enabled = true,
+    this.scale = .97,
+  });
+
+  final Widget child;
+  final bool enabled;
+  final double scale;
+
+  @override
+  State<TekanSkala> createState() => _TekanSkalaState();
+}
+
+class _TekanSkalaState extends State<TekanSkala> {
+  bool _turun = false;
+
+  void _set(bool v) {
+    if (_turun == v) return;
+    setState(() => _turun = v);
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        onPointerDown: widget.enabled ? (_) => _set(true) : null,
+        onPointerUp: (_) => _set(false),
+        onPointerCancel: (_) => _set(false),
+        child: AnimatedScale(
+          scale: _turun ? widget.scale : 1,
+          duration: Anim.cepat,
+          curve: Curves.easeOut,
+          child: widget.child,
+        ),
+      );
 }
 
 class Field extends StatelessWidget {
@@ -547,35 +606,52 @@ class EmptyState extends StatelessWidget {
     return Padding(
         padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
         child: Column(children: [
-          Container(
-              width: 66,
-              height: 66,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                  color: kSoft, borderRadius: BorderRadius.circular(22)),
-              child: ic != null
-                  ? Icon(ic, size: 28, color: kPrimary)
-                  : Text(emoji, style: const TextStyle(fontSize: 30))),
+          // Ikon mengapung pelan supaya layar kosong tidak terasa "mati".
+          FloatBox(
+            child: Container(
+                width: 66,
+                height: 66,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: kSoft, borderRadius: BorderRadius.circular(22)),
+                child: ic != null
+                    ? Icon(ic, size: 28, color: kPrimary)
+                    : Text(emoji, style: const TextStyle(fontSize: 30))),
+          ),
           const SizedBox(height: 12),
-          Text(title,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+          FadeSlideIn(
+            index: 1,
+            child: Text(title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+          ),
           if (sub != null) ...[
             const SizedBox(height: 4),
-            Text(sub!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: kMuted, fontSize: 12)),
+            FadeSlideIn(
+              index: 2,
+              child: Text(sub!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: kMuted, fontSize: 12)),
+            ),
           ],
         ]));
   }
 }
 
+/// Loader generik: skeleton yang mengikuti bentuk kartu, bukan spinner.
+/// Spinner bikin layar terasa "menunggu"; skeleton bikin terasa "hampir siap".
 class LoadingBox extends StatelessWidget {
   const LoadingBox({super.key});
   @override
   Widget build(BuildContext c) => const Padding(
-        padding: EdgeInsets.symmetric(vertical: 40),
-        child: Center(child: CircularProgressIndicator()),
+        padding: EdgeInsets.only(top: 8),
+        child: Shimmer(
+          child: Column(children: [
+            SkeletonList(count: 3, hasLeading: true),
+            SizedBox(height: 10),
+            SkeletonBox(height: 84, radius: 18),
+          ]),
+        ),
       );
 }
 
@@ -662,13 +738,29 @@ class FotoBox extends StatelessWidget {
               fit: fit,
               errorBuilder: (_, __, ___) => ph(),
               loadingBuilder: (c2, child, p) => p == null ? child : ph(),
+              // Foto "menetas": fade + sedikit zoom setelah frame pertama siap.
+              // Selama belum ada frame, placeholder dari loadingBuilder yang
+              // tampil (jangan dibungkus Opacity 0, nanti placeholder ikut hilang).
+              frameBuilder: (c2, child, frame, wasSync) {
+                if (frame == null || wasSync) return child;
+                return TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: 1),
+                  duration: Anim.lambat,
+                  curve: Curves.easeOutCubic,
+                  child: child,
+                  builder: (c3, t, ch) => Opacity(
+                    opacity: t,
+                    child: Transform.scale(scale: .94 + .06 * t, child: ch),
+                  ),
+                );
+              },
             ),
     );
   }
 }
 
 /// Cincin progres (persentase kehadiran dsb.) untuk kartu hero navy.
-class ProgressRing extends StatelessWidget {
+class ProgressRing extends StatefulWidget {
   final double value; // 0..1
   final double size;
   final String label, sub;
@@ -685,27 +777,82 @@ class ProgressRing extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext c) => SizedBox(
-        width: size,
-        height: size,
-        child: Stack(alignment: Alignment.center, children: [
-          CustomPaint(
+  State<ProgressRing> createState() => _ProgressRingState();
+}
+
+class _ProgressRingState extends State<ProgressRing>
+    with SingleTickerProviderStateMixin {
+  /// Busur digambar dari 0 ke target sekali saat tampil / saat target berubah.
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 560))
+    ..forward();
+
+  late final Animation<double> _busur =
+      CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
+
+  @override
+  void didUpdateWidget(ProgressRing old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value) _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final size = widget.size;
+    final angka = _angkaDariLabel(widget.label);
+    final gayaLabel = TextStyle(
+        color: widget.textColor,
+        fontSize: size * .24,
+        fontWeight: FontWeight.w800,
+        height: 1);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(alignment: Alignment.center, children: [
+        AnimatedBuilder(
+          animation: _busur,
+          builder: (c2, _) => CustomPaint(
               size: Size.square(size),
-              painter: _RingPainter(value.clamp(0.0, 1.0), color, track)),
-          Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(label,
-                style: TextStyle(
-                    color: textColor,
-                    fontSize: size * .24,
-                    fontWeight: FontWeight.w800,
-                    height: 1)),
-            const SizedBox(height: 1),
-            Text(sub,
-                style: TextStyle(
-                    color: textColor.withValues(alpha: .7), fontSize: size * .115)),
-          ]),
+              painter: _RingPainter(
+                  (widget.value.clamp(0.0, 1.0) * _busur.value), widget.color,
+                  widget.track)),
+        ),
+        Column(mainAxisSize: MainAxisSize.min, children: [
+          // "87%" dihitung naik; label non-angka (mis. "-") tampil apa adanya.
+          angka == null
+              ? Text(widget.label, style: gayaLabel)
+              : AnimatedCount(angka.$1,
+                  decimals: angka.$3,
+                  suffix: angka.$2,
+                  style: gayaLabel,
+                  duration: Anim.sedang),
+          const SizedBox(height: 1),
+          Text(widget.sub,
+              style: TextStyle(
+                  color: widget.textColor.withValues(alpha: .7),
+                  fontSize: size * .115)),
         ]),
-      );
+      ]),
+    );
+  }
+}
+
+/// Pisahkan angka di awal label supaya bisa dianimasikan: "87%" → (87, "%", 0).
+/// Kembalikan `null` kalau label bukan angka polos (mis. "—", "Rp 1.250.000",
+/// atau "1.250" yang titiknya pemisah ribuan, bukan desimal).
+(double, String, int)? _angkaDariLabel(String s) {
+  final m = RegExp(r'^\s*(\d{1,9})(?:[.,](\d))?\s*(.*)$').firstMatch(s);
+  if (m == null) return null;
+  final v = double.tryParse(
+      m.group(2) == null ? m.group(1)! : '${m.group(1)}.${m.group(2)}');
+  if (v == null) return null;
+  return (v, m.group(3) ?? '', m.group(2) == null ? 0 : 1);
 }
 
 class _RingPainter extends CustomPainter {
@@ -809,8 +956,10 @@ Widget statTile({
   required String label,
   Color bg = kSoft,
   Color fg = kPrimary,
-}) =>
-    Expanded(
+}) {
+  const gaya = TextStyle(fontSize: 19, height: 1.1, fontWeight: FontWeight.w800);
+  final angka = _angkaDariLabel(value);
+  return Expanded(
       child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 4),
           padding: const EdgeInsets.all(12),
@@ -827,16 +976,19 @@ Widget statTile({
                     color: bg, borderRadius: BorderRadius.circular(8)),
                 child: Icon(icon, size: 15, color: fg)),
             const SizedBox(height: 8),
-            Text(value,
-                style: const TextStyle(
-                    fontSize: 19, height: 1.1, fontWeight: FontWeight.w800)),
+            // Angka berjalan kalau nilainya numerik ("24" → 0..24); teks lain
+            // seperti "Rp 120.000" atau "-" tampil apa adanya.
+            angka == null
+                ? Text(value, style: gaya)
+                : AnimatedCount(angka.$1,
+                    decimals: angka.$3, suffix: angka.$2, style: gaya),
             const SizedBox(height: 2),
             Text(label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: kMuted, fontSize: 10.5)),
-          ])),
-    );
+          ])));
+}
 
 /// Header bagian dengan tautan "Lihat semua".
 class SectionHead extends StatelessWidget {

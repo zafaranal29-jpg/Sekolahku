@@ -24,6 +24,7 @@ import 'package:sekolahku/views/layanan/pengaduan_screen.dart';
 import 'package:sekolahku/views/mading/mading_screen.dart';
 import 'package:sekolahku/views/notif/notif_screen.dart';
 import 'package:sekolahku/views/profil/profil_screen.dart';
+import 'package:sekolahku/widgets/animations.dart';
 import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 
@@ -94,56 +95,160 @@ class _HomeShellState extends State<HomeShell> {
     ];
   }
 
+  /// Tab yang pernah dibuka. Halaman baru dibangun saat pertama kali dibuka,
+  /// supaya animasi masuk Beranda benar-benar terlihat (bukan berjalan
+  /// tersembunyi di dalam IndexedStack).
+  final Set<int> _pernahDibuka = <int>{};
+
   @override
   Widget build(BuildContext context) {
     final tabs = _tabs;
     final index = tab.clamp(0, tabs.length - 1);
+    _pernahDibuka.add(index);
     return Scaffold(
       backgroundColor: kBg,
-      body: IndexedStack(index: index, children: [for (final t in tabs) t.page]),
-      bottomNavigationBar: DecoratedBox(
+      body: IndexedStack(index: index, children: [
+        for (var i = 0; i < tabs.length; i++)
+          _pernahDibuka.contains(i) ? tabs[i].page : const SizedBox.shrink(),
+      ]),
+      bottomNavigationBar: _BottomBar(
+        tabs: tabs,
+        index: index,
+        onTap: (i) => setState(() => tab = i),
+      ),
+    );
+  }
+}
+
+/// Bilah navigasi bawah dengan pil yang meluncur halus antar tab.
+///
+/// Tinggi tetap 66 (sama seperti NavigationBar sebelumnya) supaya isi halaman
+/// tidak bergeser; ikon aktif membesar sedikit, label aktif berubah warna.
+class _BottomBar extends StatelessWidget {
+  final List<_Tab> tabs;
+  final int index;
+  final ValueChanged<int> onTap;
+  const _BottomBar({required this.tabs, required this.index, required this.onTap});
+
+  static const _tinggi = 66.0;
+  static const _pilW = 46.0;
+  static const _pilH = 30.0;
+  static const _pilTop = 8.0;
+
+  @override
+  Widget build(BuildContext c) => DecoratedBox(
         decoration: const BoxDecoration(
           color: kSurface,
           border: Border(top: BorderSide(color: kLine)),
         ),
         child: SafeArea(
           top: false,
-          child: NavigationBarTheme(
-            data: NavigationBarThemeData(
-              height: 66,
-              backgroundColor: kSurface,
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              indicatorColor: kSoft,
-              indicatorShape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(kRPill)),
-              labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: s.contains(WidgetState.selected)
-                      ? FontWeight.w800
-                      : FontWeight.w600,
-                  color: s.contains(WidgetState.selected) ? kPrimary : kMuted)),
-              iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(
-                  size: 22,
-                  color: s.contains(WidgetState.selected) ? kPrimary : kMuted)),
+          child: SizedBox(
+            height: _tinggi,
+            child: LayoutBuilder(
+              builder: (c, box) {
+                final w = box.maxWidth / tabs.length;
+                return Stack(children: [
+                  // Pil penanda tab aktif — meluncur, bukan pindah mendadak.
+                  AnimatedPositioned(
+                    duration: Anim.sedang,
+                    curve: Curves.easeOutCubic,
+                    left: index * w + (w - _pilW) / 2,
+                    top: _pilTop,
+                    width: _pilW,
+                    height: _pilH,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: kSoft,
+                        borderRadius: BorderRadius.all(Radius.circular(kRPill)),
+                      ),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < tabs.length; i++)
+                          Expanded(
+                            child: _NavItem(
+                              tab: tabs[i],
+                              active: i == index,
+                              onTap: () => onTap(i),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ]);
+              },
             ),
-            child: NavigationBar(
-              selectedIndex: index,
-              onDestinationSelected: (i) => setState(() => tab = i),
-              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-              destinations: [
-                for (final t in tabs)
-                  NavigationDestination(
-                      icon: Icon(t.icon),
-                      selectedIcon: Icon(t.active),
-                      label: t.label),
+          ),
+        ),
+      );
+}
+
+class _NavItem extends StatelessWidget {
+  final _Tab tab;
+  final bool active;
+  final VoidCallback onTap;
+  const _NavItem({required this.tab, required this.active, required this.onTap});
+
+  @override
+  Widget build(BuildContext c) => Semantics(
+        button: true,
+        selected: active,
+        label: tab.label,
+        excludeSemantics: true,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            splashColor: kSoft.withValues(alpha: .55),
+            highlightColor: Colors.transparent,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.start,
+              children: [
+                const SizedBox(height: _BottomBar._pilTop),
+                SizedBox(
+                  height: _BottomBar._pilH,
+                  child: Center(
+                    // Ikon berganti garis → isi tanpa fade, jadi tidak berkedip;
+                    // hanya skala yang bergerak.
+                    child: AnimatedScale(
+                      scale: active ? 1.12 : 1,
+                      duration: Anim.sedang,
+                      curve: Curves.easeOutCubic,
+                      child: Icon(
+                        active ? tab.active : tab.icon,
+                        size: 22,
+                        color: active ? kPrimary : kMuted,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: AnimatedDefaultTextStyle(
+                    duration: Anim.sedang,
+                    curve: Curves.easeOutCubic,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      height: 1.1,
+                      fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                      color: active ? kPrimary : kMuted,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(tab.label, maxLines: 1),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
         ),
-      ),
-    );
-  }
+        );
 }
 
 // =====================================================================
@@ -181,59 +286,63 @@ class _HomeHeader extends StatelessWidget {
     final initial = Session.name.isEmpty
         ? '?'
         : Session.name.trim().characters.first.toUpperCase();
-    return GCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(
-            width: 46,
-            height: 46,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: .16),
-                borderRadius: BorderRadius.circular(15)),
-            child: Text(initial,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800)),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(_sapaan,
-                      style: const TextStyle(
-                          color: Colors.white70, fontSize: 11.5)),
-                  const SizedBox(height: 1),
-                  Text(Session.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 17.5,
-                          fontWeight: FontWeight.w800)),
-                ]),
-          ),
-          if (ring != null) ...[const SizedBox(width: 6), ring!],
+    return HeroSheen(
+      child: GCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(
+              width: 46,
+              height: 46,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .16),
+                  borderRadius: BorderRadius.circular(15)),
+              child: Text(initial,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_sapaan,
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 11.5)),
+                    const SizedBox(height: 1),
+                    Text(Session.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16.5,
+                            height: 1.18,
+                            fontWeight: FontWeight.w800)),
+                  ]),
+            ),
+            if (ring != null) ...[const SizedBox(width: 6), ring!],
+          ]),
+          const SizedBox(height: 10),
+          Text(sub,
+              style: const TextStyle(
+                  color: Colors.white70, fontSize: 11.5, height: 1.45)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            Pill(roleLabel(Session.role), bg: Colors.white24, fg: Colors.white),
+            if (Session.isWaliKelas)
+              Pill('Wali kelas ${Session.waliKelas}',
+                  bg: Colors.white24, fg: Colors.white),
+            if (Session.isKetua)
+              Pill(Session.user!.jabatan!.label,
+                  bg: Colors.white24, fg: Colors.white),
+            if (Session.isSiswa && (Session.kelas ?? '').isNotEmpty)
+              Pill('Kelas ${Session.kelas}',
+                  bg: Colors.white24, fg: Colors.white),
+          ]),
         ]),
-        const SizedBox(height: 10),
-        Text(sub,
-            style: const TextStyle(
-                color: Colors.white70, fontSize: 11.5, height: 1.45)),
-        const SizedBox(height: 10),
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          Pill(roleLabel(Session.role), bg: Colors.white24, fg: Colors.white),
-          if (Session.isWaliKelas)
-            Pill('Wali kelas ${Session.waliKelas}',
-                bg: Colors.white24, fg: Colors.white),
-          if (Session.isKetua)
-            Pill(Session.user!.jabatan!.label,
-                bg: Colors.white24, fg: Colors.white),
-          if (Session.isSiswa && (Session.kelas ?? '').isNotEmpty)
-            Pill('Kelas ${Session.kelas}', bg: Colors.white24, fg: Colors.white),
-        ]),
-      ]),
+      ),
     );
   }
 }
@@ -272,35 +381,31 @@ class _SiswaHome extends StatelessWidget {
   Widget build(BuildContext c) {
     final nis = Session.nis ?? '';
     return AppPage.named('Beranda', back: false,
-        action: const _HeaderActions(), children: [
-      // Ring kehadiran saja — kartu statistik & aksi cepat dihapus
-      // supaya Beranda plek desain Stitch (langsung mading).
-      StreamBuilder<List<Attendance>>(
-        stream: FirebaseService.i.attendanceFor(nis),
-        builder: (c, as) {
-          final att = as.data ?? const <Attendance>[];
-          final hadir = att.where((a) => a.status == 'Hadir').length;
-          final pct = att.isEmpty ? 0 : (hadir * 100 / att.length).round();
-          return _HomeHeader(
-            sub: 'Semangat belajar hari ini!',
-            ring: ProgressRing(
-              value: pct / 100,
-              label: '$pct%',
-              sub: 'hadir',
-              size: 66,
-            ),
-          );
-        },
-      ),
-      const SizedBox(height: 6),
-      _SectionTitle('Mading terbaru',
-          more: 'Lihat semua', onMore: () => go(c, const MadingScreen())),
-      const _MadingPreview(),
-      const SizedBox(height: 6),
-      _SectionTitle('Agenda terdekat',
-          more: 'Kalender', onMore: () => go(c, const KalenderScreen())),
-      _AgendaPreview(kelas: Session.kelas),
-    ]);
+        action: const _HeaderActions(),
+        children: _stagger([
+          // Ring kehadiran saja — kartu statistik & aksi cepat dihapus
+          // supaya Beranda plek desain Stitch (langsung mading).
+          StreamBuilder<List<Attendance>>(
+            stream: FirebaseService.i.attendanceFor(nis),
+            builder: (c, as) {
+              final att = as.data ?? const <Attendance>[];
+              final hadir = att.where((a) => a.status == 'Hadir').length;
+              final pct = att.isEmpty ? 0 : (hadir * 100 / att.length).round();
+              return _HomeHeader(
+                sub: 'Semangat belajar hari ini!',
+                ring: _HadirRing(pct),
+              );
+            },
+          ),
+          const SizedBox(height: 6),
+          _SectionTitle('Mading terbaru',
+              more: 'Lihat semua', onMore: () => go(c, const MadingScreen())),
+          const _MadingPreview(),
+          const SizedBox(height: 6),
+          _SectionTitle('Agenda terdekat',
+              more: 'Kalender', onMore: () => go(c, const KalenderScreen())),
+          _AgendaPreview(kelas: Session.kelas),
+        ]));
   }
 }
 
@@ -308,36 +413,39 @@ class _GuruHome extends StatelessWidget {
   const _GuruHome();
 
   @override
-  Widget build(BuildContext c) => AppPage.named('Beranda', back: false,
-          action: const _HeaderActions(), children: [
-        _HomeHeader(
-            sub: Session.isWaliKelas
-                ? 'Wali kelas ${Session.waliKelas}'
-                : 'Guru ${(Session.user?.mapel ?? []).join(', ')}'),
-        if (Session.isWaliKelas) ...[
-          const SizedBox(height: 8),
-          _SectionTitle('Tugas wali kelas'),
-          actionCard(
-            emoji: '✅',
-            title: 'Persetujuan akun & tautan',
-            sub: 'Setujui pendaftaran wali murid kelas ${Session.waliKelas}',
-            onTap: () => go(c, const PersetujuanScreen()),
-          ),
-          actionCard(
-            emoji: '💬',
-            title: 'Aspirasi kelas ${Session.waliKelas}',
-            sub: 'Tanggapi laporan siswa di kelas Anda',
-            onTap: () => go(c, const AspirasiScreen()),
-          ),
-        ],
+  Widget build(BuildContext c) {
+    final items = <Widget>[
+      _HomeHeader(
+          sub: Session.isWaliKelas
+              ? 'Wali kelas ${Session.waliKelas}'
+              : 'Guru ${(Session.user?.mapel ?? []).join(', ')}'),
+      if (Session.isWaliKelas) ...[
         const SizedBox(height: 8),
-        _SectionTitle('Agenda terdekat'),
-        _AgendaPreview(kelas: Session.waliKelas ?? Session.kelas),
-        const SizedBox(height: 6),
-        _SectionTitle('Mading terbaru',
-            more: 'Lihat semua', onMore: () => go(c, const MadingScreen())),
-        const _MadingPreview(),
-      ]);
+        _SectionTitle('Tugas wali kelas'),
+        actionCard(
+          emoji: '✅',
+          title: 'Persetujuan akun & tautan',
+          sub: 'Setujui pendaftaran wali murid kelas ${Session.waliKelas}',
+          onTap: () => go(c, const PersetujuanScreen()),
+        ),
+        actionCard(
+          emoji: '💬',
+          title: 'Aspirasi kelas ${Session.waliKelas}',
+          sub: 'Tanggapi laporan siswa di kelas Anda',
+          onTap: () => go(c, const AspirasiScreen()),
+        ),
+      ],
+      const SizedBox(height: 8),
+      _SectionTitle('Agenda terdekat'),
+      _AgendaPreview(kelas: Session.waliKelas ?? Session.kelas),
+      const SizedBox(height: 6),
+      _SectionTitle('Mading terbaru',
+          more: 'Lihat semua', onMore: () => go(c, const MadingScreen())),
+      const _MadingPreview(),
+    ];
+    return AppPage.named('Beranda', back: false,
+        action: const _HeaderActions(), children: _stagger(items));
+  }
 }
 
 class _WaliHome extends StatefulWidget {
@@ -349,7 +457,7 @@ class _WaliHome extends StatefulWidget {
 class _WaliHomeState extends State<_WaliHome> {
   @override
   Widget build(BuildContext c) => AppPage.named('Beranda', back: false,
-          action: const _HeaderActions(), children: [
+          action: const _HeaderActions(), children: _stagger([
         const _HomeHeader(sub: 'Pantau perkembangan anak Anda'),
         StreamBuilder<List<ParentLink>>(
           stream: FirebaseService.i.linksForParent(Session.uid ?? ''),
@@ -438,7 +546,7 @@ class _WaliHomeState extends State<_WaliHome> {
         _SectionTitle('Mading terbaru',
             more: 'Lihat semua', onMore: () => go(c, const MadingScreen())),
         const _MadingPreview(),
-      ]);
+      ]));
 }
 
 class _ChildSummary extends StatelessWidget {
@@ -472,7 +580,7 @@ class _AdminHome extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) => AppPage.named('Beranda', back: false,
-          action: const _HeaderActions(), children: [
+          action: const _HeaderActions(), children: _stagger([
         const _HomeHeader(sub: 'Pusat kendali sekolah'),
         StreamBuilder<List<AppUser>>(
           stream: FirebaseService.i.usersStream(),
@@ -492,9 +600,9 @@ class _AdminHome extends StatelessWidget {
                         .where((m) => m.status == 'Menunggu')
                         .length;
                     return Row(children: [
-                      statBox('$inactive', 'Akun nonaktif', kYellowBg),
-                      statBox('$pendingLinks', 'Tautan baru', kSoft),
-                      statBox('$pendingMading', 'Mading antre', kGreenBg),
+                      _StatBox(inactive, 'Akun nonaktif'),
+                      _StatBox(pendingLinks, 'Tautan baru'),
+                      _StatBox(pendingMading, 'Mading antre'),
                     ]);
                   },
                 );
@@ -553,7 +661,7 @@ class _AdminHome extends StatelessWidget {
             ]);
           },
         ),
-      ]);
+      ]));
 }
 
 class _KoperasiHome extends StatelessWidget {
@@ -561,7 +669,7 @@ class _KoperasiHome extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) => AppPage.named('Beranda', back: false,
-          action: const _HeaderActions(), children: [
+          action: const _HeaderActions(), children: _stagger([
         const _HomeHeader(sub: 'Kelola pesanan & stok koperasi'),
         StreamBuilder<List<Order>>(
           stream: FirebaseService.i.ordersStream(),
@@ -578,9 +686,9 @@ class _KoperasiHome extends StatelessWidget {
                 final produk = ps.data ?? const <Product>[];
                 final habis = produk.where((p) => p.habis).length;
                 return Row(children: [
-                  statBox('$baru', 'Perlu verifikasi', kYellowBg),
-                  statBox('$siap', 'Siap diambil', kGreenBg),
-                  statBox('$habis', 'Stok habis', kRedBg),
+                  _StatBox(baru, 'Perlu verifikasi'),
+                  _StatBox(siap, 'Siap diambil'),
+                  _StatBox(habis, 'Stok habis'),
                 ]);
               },
             );
@@ -593,7 +701,7 @@ class _KoperasiHome extends StatelessWidget {
           (Icons.inventory_2_outlined, 'Kelola produk', () => go(c, const KoperasiScreen(initialTab: 2))),
           (Icons.bar_chart_rounded, 'Rekap penjualan', () => go(c, const KoperasiScreen(initialTab: 3))),
         ]),
-      ]);
+      ]));
 }
 
 // =====================================================================
@@ -691,6 +799,83 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext c) =>
       SectionHead(text, action: more, onAction: onMore);
+}
+
+/// Bungkus tiap anak Beranda dengan [FadeSlideIn] berurutan (±45 ms).
+///
+/// Index dihitung dari posisi tetap di list — bukan dari jumlah data — jadi
+/// StreamBuilder yang mengirim data baru tidak memutar ulang animasinya.
+List<Widget> _stagger(List<Widget> items, {int from = 0}) => [
+      for (var i = 0; i < items.length; i++)
+        FadeSlideIn(index: from + i, child: items[i]),
+    ];
+
+/// Ring kehadiran dengan angka yang berjalan dari 0 ke [pct].
+class _HadirRing extends StatelessWidget {
+  final int pct;
+  const _HadirRing(this.pct);
+
+  static const _size = 66.0;
+
+  @override
+  Widget build(BuildContext c) => SizedBox(
+        width: _size,
+        height: _size,
+        child: Stack(alignment: Alignment.center, children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: pct / 100),
+            duration: Anim.lambat,
+            curve: Curves.easeOutCubic,
+            builder: (c, v, _) =>
+                ProgressRing(value: v, label: '', sub: '', size: _size),
+          ),
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            AnimatedCount(
+              pct.toDouble(),
+              suffix: '%',
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: _size * .24,
+                  fontWeight: FontWeight.w800,
+                  height: 1),
+            ),
+            const SizedBox(height: 1),
+            Text('hadir',
+                style: TextStyle(
+                    color: Colors.white.withValues(alpha: .7),
+                    fontSize: _size * .115)),
+          ]),
+        ]),
+      );
+}
+
+/// Kotak statistik dengan angka berjalan (pengganti [statBox] di Beranda).
+class _StatBox extends StatelessWidget {
+  final int value;
+  final String label;
+  const _StatBox(this.value, this.label);
+
+  @override
+  Widget build(BuildContext c) => Expanded(
+        child: Container(
+          margin: const EdgeInsets.all(4),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+              color: kSurface,
+              borderRadius: BorderRadius.circular(kRCard),
+              border: Border.all(color: kLine)),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AnimatedCount(value.toDouble(),
+                    style: const TextStyle(
+                        fontSize: 22, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 2),
+                Text(label,
+                    style: const TextStyle(color: kMuted, fontSize: 11.5)),
+              ]),
+        ),
+      );
 }
 
 class _QuickGrid extends StatelessWidget {

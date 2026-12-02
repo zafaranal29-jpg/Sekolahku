@@ -12,6 +12,7 @@ import 'package:sekolahku/services/auth_service.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/views/auth/auth_screen.dart';
 import 'package:sekolahku/views/home/role_gate.dart';
+import 'package:sekolahku/widgets/animations.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -99,30 +100,32 @@ class Splash extends StatefulWidget {
 }
 
 class _SplashState extends State<Splash> with TickerProviderStateMixin {
-  /// Animasi masuk: logo membesar + wordmark muncul, total ±1,5 detik.
+  /// Urutan masuk: logo → wordmark huruf per huruf → tagline → loader.
+  /// Total ±1,8 detik, lalu memudar ke halaman berikutnya.
   late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1500))
-    ..forward();
+      vsync: this, duration: const Duration(milliseconds: 1800));
 
-  /// Denyut pelan untuk cincin di belakang logo + titik "memuat".
+  /// Denyut cincin di belakang logo.
   late final AnimationController _pulse = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1400))
+      vsync: this, duration: const Duration(milliseconds: 1600))
     ..repeat(reverse: true);
 
-  late final Animation<double> _logoScale = Tween<double>(begin: .82, end: 1)
-      .animate(CurvedAnimation(
-          parent: _c,
-          curve: const Interval(0, .45, curve: Curves.easeOutBack)));
+  /// Cahaya lembut yang bergerak pelan di latar (biar tidak terasa datar).
+  late final AnimationController _glow = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 4200))
+    ..repeat(reverse: true);
+
+  late final Animation<double> _logoMasuk = CurvedAnimation(
+      parent: _c, curve: const Interval(0, .38, curve: Curves.easeOutBack));
   late final Animation<double> _logoFade = CurvedAnimation(
-      parent: _c, curve: const Interval(0, .35, curve: Curves.easeOut));
-  late final Animation<double> _teks = CurvedAnimation(
-      parent: _c, curve: const Interval(.18, .62, curve: Curves.easeOutCubic));
-  late final Animation<double> _kaki = CurvedAnimation(
-      parent: _c, curve: const Interval(.42, .9, curve: Curves.easeOut));
-  late final Animation<double> _spasi = Tween<double>(begin: 9, end: 3)
+      parent: _c, curve: const Interval(0, .22, curve: Curves.easeOut));
+  late final Animation<double> _putar = Tween<double>(begin: -.16, end: 0)
       .animate(CurvedAnimation(
-          parent: _c,
-          curve: const Interval(.18, .6, curve: Curves.easeOutCubic)));
+          parent: _c, curve: const Interval(0, .5, curve: Curves.easeOutCubic)));
+  late final Animation<double> _teks = CurvedAnimation(
+      parent: _c, curve: const Interval(.2, .72, curve: Curves.easeOutCubic));
+  late final Animation<double> _kaki = CurvedAnimation(
+      parent: _c, curve: const Interval(.5, .95, curve: Curves.easeOut));
 
   /// `true` saat splash memudar sebelum pindah halaman.
   bool _leaving = false;
@@ -130,6 +133,7 @@ class _SplashState extends State<Splash> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _c.forward();
     _boot();
   }
 
@@ -137,6 +141,7 @@ class _SplashState extends State<Splash> with TickerProviderStateMixin {
   void dispose() {
     _c.dispose();
     _pulse.dispose();
+    _glow.dispose();
     super.dispose();
   }
 
@@ -151,14 +156,18 @@ class _SplashState extends State<Splash> with TickerProviderStateMixin {
   Future<void> _pindah(String route) async {
     if (!_stillOnTop) return;
     setState(() => _leaving = true);
-    await Future<void>.delayed(const Duration(milliseconds: 280));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
     if (!mounted) return;
     Navigator.pushReplacementNamed(context, route);
   }
 
+  /// Lama splash ditahan. Bisa diperpanjang saat uji tampilan lewat
+  /// `--dart-define=SPLASH_MS=8000`; default 1,8 detik.
+  static const _tahan = int.fromEnvironment('SPLASH_MS', defaultValue: 1800);
+
   Future<void> _boot() async {
     // Beri waktu animasi logo selesai dulu, baru cek sesi.
-    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    await Future<void>.delayed(const Duration(milliseconds: _tahan));
     if (!_stillOnTop) return;
     try {
       final user = FirebaseAuth.instance.currentUser;
@@ -181,138 +190,138 @@ class _SplashState extends State<Splash> with TickerProviderStateMixin {
         backgroundColor: kPrimary,
         body: AnimatedOpacity(
           opacity: _leaving ? 0 : 1,
-          duration: const Duration(milliseconds: 260),
+          duration: const Duration(milliseconds: 280),
           curve: Curves.easeOut,
           child: Container(
             decoration: const BoxDecoration(gradient: gradient),
             width: double.infinity,
             child: Stack(children: [
-              // Aksen lingkaran lembut di latar (nyambung ke gaya Stitch).
-              Positioned(
-                  top: -70,
-                  right: -60,
-                  child: _bulat(190, Colors.white.withValues(alpha: .05))),
-              Positioned(
-                  bottom: 60,
-                  left: -80,
-                  child: _bulat(220, Colors.white.withValues(alpha: .04))),
-              SafeArea(
-                child: Column(children: [
-                  const Spacer(flex: 3),
-                  // -------------------------------------------------- logo
-                  AnimatedBuilder(
-                    animation: _pulse,
-                    builder: (c, child) => Stack(alignment: Alignment.center, children: [
-                      Transform.scale(
-                        scale: 1 + _pulse.value * .12,
-                        child: Container(
-                          width: 124,
-                          height: 124,
-                          decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white
-                                  .withValues(alpha: .06 + _pulse.value * .04)),
-                        ),
-                      ),
-                      child!,
-                    ]),
-                    child: FadeTransition(
-                      opacity: _logoFade,
-                      child: ScaleTransition(
-                        scale: _logoScale,
-                        child: Container(
-                          width: 92,
-                          height: 92,
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(26),
-                            boxShadow: [
-                              BoxShadow(
-                                  color: Colors.black.withValues(alpha: .18),
-                                  blurRadius: 26,
-                                  offset: const Offset(0, 12)),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: Image.asset('assets/logo.png',
-                                fit: BoxFit.contain),
-                          ),
-                        ),
-                      ),
-                    ),
+              // ---- cahaya lembut yang bergerak (bukan latar datar) ----
+              AnimatedBuilder(
+                animation: _glow,
+                builder: (c, _) => Stack(children: [
+                  Positioned(
+                    top: -90 + _glow.value * 26,
+                    right: -70 + _glow.value * 20,
+                    child: _bulat(200, Colors.white.withValues(alpha: .06)),
                   ),
-                  const SizedBox(height: 20),
-                  // ---------------------------------------------- wordmark
-                  FadeTransition(
-                    opacity: _teks,
-                    child: AnimatedBuilder(
-                      animation: _spasi,
-                      builder: (c, _) => Text('SEKOLAHKU',
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              letterSpacing: _spasi.value,
-                              fontWeight: FontWeight.w800)),
-                    ),
+                  Positioned(
+                    bottom: 40 - _glow.value * 30,
+                    left: -90 + _glow.value * 24,
+                    child: _bulat(240, kAccent.withValues(alpha: .10)),
                   ),
-                  const SizedBox(height: 14),
-                  FadeTransition(
-                    opacity: _teks,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                              begin: const Offset(0, .18), end: Offset.zero)
-                          .animate(_teks),
-                      child: const Text('Semua urusan sekolah,\nsatu aplikasi.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 21,
-                              height: 1.35,
-                              fontWeight: FontWeight.w800)),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  FadeTransition(
-                    opacity: _teks,
-                    child: const Text('TA 2025/2026 · Semester Ganjil',
-                        style:
-                            TextStyle(color: Colors.white70, fontSize: 11.5)),
-                  ),
-                  const Spacer(flex: 4),
-                  // ----------------------------------------------- loader
-                  FadeTransition(
-                    opacity: _kaki,
-                    child: Column(children: [
-                      AnimatedBuilder(
-                        animation: _pulse,
-                        builder: (c, _) => Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: List.generate(3, (i) {
-                            // Tiap titik menyala bergiliran.
-                            final t = (_pulse.value + i * .22) % 1;
-                            final o = .25 + (t < .5 ? t : 1 - t) * 1.2;
-                            return Container(
-                              margin: const EdgeInsets.symmetric(horizontal: 3),
-                              width: 7,
-                              height: 7,
-                              decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Colors.white.withValues(
-                                      alpha: o.clamp(.25, 1.0))),
-                            );
-                          }),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      const Text('Menyiapkan data sekolah…',
-                          style: TextStyle(
-                              color: Colors.white54, fontSize: 11)),
-                    ]),
-                  ),
-                  const SizedBox(height: 26),
                 ]),
+              ),
+              SafeArea(
+                child: AnimatedBuilder(
+                  animation: _c,
+                  builder: (c, _) => Column(children: [
+                    const Spacer(flex: 3),
+                    // ---------------------------------------------- logo
+                    Opacity(
+                      opacity: _logoFade.value,
+                      child: Transform.rotate(
+                        angle: _putar.value,
+                        child: Transform.scale(
+                          scale: .58 + _logoMasuk.value * .42,
+                          child: PulseRing(
+                            size: 132,
+                            maxAlpha: .10,
+                            child: SheenSweep(
+                              delay: const Duration(milliseconds: 420),
+                              child: Container(
+                                width: 96,
+                                height: 96,
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(28),
+                                  boxShadow: [
+                                    BoxShadow(
+                                        color:
+                                            Colors.black.withValues(alpha: .2),
+                                        blurRadius: 28,
+                                        offset: const Offset(0, 14)),
+                                  ],
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: Image.asset('assets/logo.png',
+                                      fit: BoxFit.contain),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    // --------------------------- wordmark huruf per huruf
+                    LetterRise('SEKOLAHKU',
+                        progress: _teks,
+                        stepMs: 60,
+                        durationMs: 430,
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13.5,
+                            letterSpacing: 6,
+                            fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 16),
+                    // -------------------------------------------- tagline
+                    Opacity(
+                      opacity: _teks.value,
+                      child: Transform.translate(
+                        offset: Offset(0, 16 * (1 - _teks.value)),
+                        child: const Column(children: [
+                          Text('Semua urusan sekolah,\nsatu aplikasi.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 21,
+                                  height: 1.35,
+                                  fontWeight: FontWeight.w800)),
+                          SizedBox(height: 8),
+                          Text('TA 2025/2026 · Semester Ganjil',
+                              style: TextStyle(
+                                  color: Colors.white70, fontSize: 11.5)),
+                        ]),
+                      ),
+                    ),
+                    const Spacer(flex: 4),
+                    // --------------------------------------------- loader
+                    Opacity(
+                      opacity: _kaki.value,
+                      child: Column(children: [
+                        AnimatedBuilder(
+                          animation: _pulse,
+                          builder: (c, _) => Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: List.generate(3, (i) {
+                              // Tiap titik menyala bergiliran.
+                              final t = (_pulse.value + i * .22) % 1;
+                              final o = .25 + (t < .5 ? t : 1 - t) * 1.2;
+                              return Container(
+                                margin:
+                                    const EdgeInsets.symmetric(horizontal: 3),
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.white
+                                        .withValues(alpha: o.clamp(.25, 1.0))),
+                              );
+                            }),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        const Text('Menyiapkan data sekolah…',
+                            style: TextStyle(
+                                color: Colors.white54, fontSize: 11)),
+                      ]),
+                    ),
+                    const SizedBox(height: 26),
+                  ]),
+                ),
               ),
             ]),
           ),

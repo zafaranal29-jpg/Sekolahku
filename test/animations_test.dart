@@ -1,0 +1,75 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:sekolahku/core/theme.dart';
+import 'package:sekolahku/views/home/logo_reveal.dart';
+import 'package:sekolahku/widgets/animations.dart';
+
+void main() {
+  testWidgets('AnimatedCount sampai ke nilai akhir', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(body: Center(child: AnimatedCount(84.0, decimals: 1))),
+    ));
+    await tester.pump(const Duration(milliseconds: 60));
+    // Belum sampai nilai akhir saat animasi masih berjalan.
+    expect(find.text('84.0'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('84.0'), findsOneWidget);
+  });
+
+  testWidgets('FadeSlideIn selesai dengan opacity 1', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: FadeSlideIn(index: 2, child: Text('kartu')),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final op = tester.widget<FadeTransition>(find.byType(FadeTransition).first);
+    expect(op.opacity.value, closeTo(1, .01));
+    expect(find.text('kartu'), findsOneWidget);
+  });
+
+  testWidgets('Transisi masuk: overlay logo muncul lalu hilang', (tester) async {
+    var dipanggil = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(),
+      home: Builder(
+        builder: (c) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () => playLoginReveal(c, onPeak: () => dipanggil++),
+              child: const Text('masuk'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('masuk'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    // Wordmark di overlay transisi ikut tampil.
+    expect(find.text('SEKOLAHKU'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(dipanggil, 1);
+    // Overlay membersihkan diri setelah animasi selesai.
+    expect(find.text('SEKOLAHKU'), findsNothing);
+  });
+
+  testWidgets('PressScale mengecil saat ditekan', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: PressScale(
+            onTap: () {},
+            child: Container(width: 80, height: 40, color: Colors.blue),
+          ),
+        ),
+      ),
+    ));
+    final gesture = await tester.startGesture(tester.getCenter(find.byType(Container).first));
+    await tester.pump(const Duration(milliseconds: 200));
+    final scale = tester.widget<AnimatedScale>(find.byType(AnimatedScale));
+    expect(scale.scale, lessThan(1));
+    await gesture.up();
+  });
+}

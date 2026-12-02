@@ -4,6 +4,7 @@ import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/services/auth_service.dart';
 import 'package:sekolahku/services/firebase_service.dart';
+import 'package:sekolahku/views/home/logo_reveal.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 
 /// Layar Masuk & Daftar Wali Murid.
@@ -61,7 +62,14 @@ class _AuthScreenState extends State<AuthScreen> {
         await AuthService.i.login(
             email: email.text.trim(), password: pass.text);
         if (!mounted) return;
-        Navigator.pushReplacementNamed(context, '/home');
+        // Transisi masuk: lapisan logo menutup sebentar, beranda dibuka di
+        // belakangnya, lalu lapisannya memudar (lihat logo_reveal.dart).
+        final nav = Navigator.of(context, rootNavigator: true);
+        playLoginReveal(context, onPeak: () {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (nav.mounted) nav.pushReplacementNamed('/home');
+          });
+        });
       } else {
         await AuthService.i.registerWali(
           name: name.text.trim(),

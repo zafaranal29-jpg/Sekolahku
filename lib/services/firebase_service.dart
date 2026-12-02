@@ -897,7 +897,10 @@ class FirebaseService {
     final list = <AgendaEvent>[];
     for (final d in s.docs) {
       final a = AgendaEvent.fromDoc(d.id, d.data());
-      final kunci = '${a.title}|${a.date.toIso8601String()}|${a.kelas ?? ''}';
+      // Detik diabaikan: seed ganda bisa membuat jamnya beda beberapa detik.
+      final j = a.date;
+      final kunci = '${a.title}|${j.year}-${j.month}-${j.day} '
+          '${j.hour}:${j.minute}|${a.kelas ?? ''}';
       if (!seen.add(kunci)) continue;
       list.add(a);
     }

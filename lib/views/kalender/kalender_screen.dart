@@ -6,6 +6,7 @@ import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/views/notif/notif_screen.dart';
+import 'package:sekolahku/widgets/confirm.dart';
 import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 import 'package:sekolahku/views/home/wali_child.dart';
@@ -174,7 +175,16 @@ class _KalenderScreenState extends State<KalenderScreen> {
           if (Session.isAdmin || a.ownerUid == Session.uid)
             IconButton(
               icon: const Icon(Icons.delete_outline, size: 18, color: kMuted),
-              onPressed: () => FirebaseService.i.deleteAgenda(a.id),
+              onPressed: () async {
+                // Agenda yang terhapus tidak bisa dikembalikan — tanya dulu.
+                final ya = await konfirmasiHapus(c,
+                    judul: 'Hapus agenda?',
+                    pesan:
+                        '"${a.title}" akan dihapus dari kalender semua pengguna.');
+                if (!ya) return;
+                await FirebaseService.i.deleteAgenda(a.id);
+                if (c.mounted) toast(c, 'Agenda dihapus');
+              },
             ),
         ]),
       );

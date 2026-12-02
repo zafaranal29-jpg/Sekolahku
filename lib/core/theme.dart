@@ -46,6 +46,16 @@ ThemeData buildTheme() => ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: kBg,
       textTheme: appTextTheme(),
+      // Semua perpindahan halaman (termasuk route bawaan package lain) pakai
+      // fade + geser halus, bukan geser penuh ala Android lama.
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: FadeSlideTransitionsBuilder(),
+        TargetPlatform.iOS: FadeSlideTransitionsBuilder(),
+        TargetPlatform.windows: FadeSlideTransitionsBuilder(),
+        TargetPlatform.macOS: FadeSlideTransitionsBuilder(),
+        TargetPlatform.linux: FadeSlideTransitionsBuilder(),
+        TargetPlatform.fuchsia: FadeSlideTransitionsBuilder(),
+      }),
       colorScheme: ColorScheme.fromSeed(
         seedColor: kPrimary,
         primary: kPrimary,
@@ -100,10 +110,44 @@ String rp(int v) =>
     'Rp ${v.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => '.')}';
 
 Future<T?> go<T>(BuildContext c, Widget w) =>
-    Navigator.push<T>(c, MaterialPageRoute(builder: (_) => w));
+    Navigator.push<T>(c, FadeSlideRoute<T>(builder: (_) => w));
 
-void toast(BuildContext c, String m) => ScaffoldMessenger.of(c)
-    .showSnackBar(SnackBar(content: Text(m), behavior: SnackBarBehavior.floating));
+void toast(BuildContext c, String m) => ScaffoldMessenger.of(c).showSnackBar(
+      SnackBar(
+        content: Text(m),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
+        duration: const Duration(milliseconds: 2200),
+      ),
+    );
+
+/// Rute transisi bersama: halaman baru memudar sambil naik sedikit.
+///
+/// Dipasang di [go] supaya semua perpindahan halaman punya ritme yang sama
+/// (dulu semua pakai MaterialPageRoute: geser penuh, terasa kaku).
+class FadeSlideRoute<T> extends PageRouteBuilder<T> {
+  FadeSlideRoute({required WidgetBuilder builder, super.settings})
+      : super(
+          transitionDuration: const Duration(milliseconds: 260),
+          reverseTransitionDuration: const Duration(milliseconds: 170),
+          pageBuilder: (c, _, __) => builder(c),
+          transitionsBuilder: (c, anim, _, child) {
+            final t = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+            return FadeTransition(
+              opacity: t,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                        begin: const Offset(0, .035), end: Offset.zero)
+                    .animate(t),
+                child: child,
+              ),
+            );
+          },
+        );
+}
 
 /// Gradien brand: navy tua (dipakai header, kartu capaian, hero).
 const gradient = LinearGradient(
@@ -123,3 +167,24 @@ const kMicro = TextStyle(
     letterSpacing: .8,
     fontWeight: FontWeight.w700,
     color: kMuted);
+/// Transisi halaman: fade + geser naik tipis. Dipakai sebagai default semua
+/// platform lewat `pageTransitionsTheme` supaya perilaku route bawaan seragam
+/// dengan [go].
+class FadeSlideTransitionsBuilder extends PageTransitionsBuilder {
+  const FadeSlideTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context,
+      Animation<double> animation, Animation<double> secondary, Widget child) {
+    final t = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+    return FadeTransition(
+      opacity: t,
+      child: SlideTransition(
+        position:
+            Tween<Offset>(begin: const Offset(0, .03), end: Offset.zero)
+                .animate(t),
+        child: child,
+      ),
+    );
+  }
+}

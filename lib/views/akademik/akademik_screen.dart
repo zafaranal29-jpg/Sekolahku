@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/services/firebase_service.dart';
+
+import 'package:sekolahku/models/academic.dart';
+
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/views/akademik/absen_screen.dart';
@@ -105,11 +109,19 @@ class _HeaderCard extends StatelessWidget {
                 children: [
                   const Text('RINGKASAN AKADEMIK', style: kMicro),
                   const SizedBox(height: 3),
-                  Text(nama,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w800)),
+                  Row(children: [
+                    Flexible(
+                      child: Text(nama,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w800)),
+                    ),
+                    if (Session.isWali) ...[
+                      const SizedBox(width: 6),
+                      _GantiAnak(current: nis),
+                    ],
+                  ]),
                   const SizedBox(height: 2),
                   Text(_sub,
                       maxLines: 1,
@@ -174,4 +186,50 @@ class _TabSwitch extends StatelessWidget {
             ),
           ),
       ]);
+}
+
+/// Tombol kecil untuk berganti anak langsung dari tab Akademik (khusus wali).
+/// Dulu wali harus balik ke Beranda dulu — melelahkan kalau punya 3 anak.
+class _GantiAnak extends StatelessWidget {
+  final String current;
+  const _GantiAnak({required this.current});
+
+  @override
+  Widget build(BuildContext c) => StreamBuilder<List<ParentLink>>(
+        stream: FirebaseService.i.linksForParent(Session.uid ?? ''),
+        builder: (c, snap) {
+          final anak = (snap.data ?? []).where((l) => l.approved).toList();
+          if (anak.length < 2) return const SizedBox.shrink();
+          return PopupMenuButton<String>(
+            tooltip: 'Ganti anak',
+            padding: EdgeInsets.zero,
+            iconSize: 18,
+            icon: const Icon(Icons.swap_horiz_rounded, color: kAccent),
+            onSelected: (nis) {
+              final l = anak.firstWhere((e) => e.nis == nis);
+              Session.setActiveChild(
+                  nis: l.nis, name: l.studentName, kelas: l.kelas);
+              FirebaseService.i.setLastChild(l.nis);
+            },
+            itemBuilder: (c) => [
+              for (final l in anak)
+                PopupMenuItem(
+                  value: l.nis,
+                  child: Row(children: [
+                    Icon(
+                        l.nis == current
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_off,
+                        size: 16,
+                        color: l.nis == current ? kPrimary : kMuted),
+                    const SizedBox(width: 8),
+                    Flexible(
+                        child: Text('${l.studentName} · ${l.kelas}',
+                            maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  ]),
+                ),
+            ],
+          );
+        },
+      );
 }

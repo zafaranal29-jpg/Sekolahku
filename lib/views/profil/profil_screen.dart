@@ -9,6 +9,7 @@ import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/models/user.dart';
 import 'package:sekolahku/services/firebase_service.dart';
+import 'package:sekolahku/views/auth/auth_screen.dart';
 import 'package:sekolahku/views/layanan/layanan_screen.dart';
 import 'package:sekolahku/widgets/photo_picker.dart';
 import 'package:sekolahku/widgets/skeleton.dart';
@@ -777,8 +778,12 @@ void _keluarDialog(BuildContext c) => showDialog(
                 final nav = Navigator.of(c, rootNavigator: true);
                 Navigator.pop(d);
                 await FirebaseService.i.logout();
+                // Kembali ke halaman masuk dengan fade halus (bukan potong).
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  nav.pushNamedAndRemoveUntil('/auth', (r) => false);
+                  nav.pushAndRemoveUntil(
+                    FadeSlideRoute(builder: (_) => const AuthScreen()),
+                    (r) => false,
+                  );
                 });
               },
               child: const Text('Keluar',

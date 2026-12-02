@@ -8,6 +8,7 @@ import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/views/notif/notif_screen.dart';
+import 'package:sekolahku/widgets/confirm.dart';
 import 'package:sekolahku/widgets/photo_picker.dart';
 import 'package:sekolahku/widgets/skeleton.dart';
 import 'package:sekolahku/widgets/widgets.dart';
@@ -324,8 +325,15 @@ class MadingDetail extends StatelessWidget {
             if (c.mounted) Navigator.pop(c);
           }, outlined: true),
           Btn('Hapus posting', () async {
+            // Posting + komentarnya hilang permanen — minta konfirmasi dulu.
+            final ya = await konfirmasiHapus(c,
+                judul: 'Hapus posting?',
+                pesan:
+                    '"${mading.title}" beserta komentarnya akan dihapus permanen.');
+            if (!ya) return;
             await FirebaseService.i.deleteMading(mading.id);
             if (c.mounted) Navigator.pop(c);
+            toast(c, 'Posting dihapus');
           }, outlined: true),
         ],
       ]);
