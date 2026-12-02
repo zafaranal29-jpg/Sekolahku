@@ -51,8 +51,27 @@ void main() {
     expect(find.text('SEKOLAHKU'), findsOneWidget);
     await tester.pumpAndSettle();
     expect(dipanggil, 1);
-    // Overlay membersihkan diri setelah animasi selesai.
+    // Pembersihan overlay jalan di microtask setelah frame terakhir animasi,
+    // jadi butuh satu pump tambahan sebelum widget-nya benar-benar hilang.
+    await tester.pump();
     expect(find.text('SEKOLAHKU'), findsNothing);
+  });
+
+  testWidgets('Splash boot: logo langsung tampil tanpa tumbuh dari kecil',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(),
+      home: LogoReveal(
+        mulaiPenuh: true,
+        hold: const Duration(milliseconds: 200),
+        onDone: () {},
+      ),
+    ));
+    await tester.pump();
+    // Lapisan langsung menutup penuh di frame pertama (tanpa fase tumbuh).
+    final lapis = tester.widgetList<Opacity>(find.byType(Opacity)).first;
+    expect(lapis.opacity, closeTo(1, .01));
+    expect(find.text('SEKOLAHKU'), findsOneWidget);
   });
 
   testWidgets('PressScale mengecil saat ditekan', (tester) async {

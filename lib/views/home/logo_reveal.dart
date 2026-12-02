@@ -1,12 +1,14 @@
-// Transisi masuk aplikasi: logo menutupi layar sebentar, beranda dibuka di
-// belakangnya, lalu lapisan navy memudar — supaya perpindahan dari login ke
-// beranda terasa satu gerakan, bukan lompatan halaman.
+// Overlay logo navy -- dipakai DUA tempat supaya transisinya persis sama:
+//   1. sesudah login, sebelum beranda tampil (playLoginReveal);
+//   2. saat aplikasi pertama dibuka, sebelum halaman login tampil (BootGate).
+// Idenya: layar ditutup lapisan navy berlogo, halaman tujuan sudah siap di
+// belakangnya, lalu lapisan memudar -- jadi terasa satu gerakan, bukan lompatan.
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 
-/// Jalankan transisi. [onPeak] dipanggil saat lapisan sudah menutupi layar —
-/// di situ pemanggil melakukan navigasi ke halaman tujuan.
+/// Jalankan transisi lalu pindah halaman. [onPeak] dipanggil saat lapisan
+/// sudah menutupi layar.
 void playLoginReveal(BuildContext c, {required VoidCallback onPeak}) {
   final overlay = Overlay.maybeOf(c, rootOverlay: true);
   if (overlay == null) {
@@ -14,7 +16,7 @@ void playLoginReveal(BuildContext c, {required VoidCallback onPeak}) {
     return;
   }
   late OverlayEntry entry;
-  entry = OverlayEntry(builder: (_) => _LogoReveal(onDone: () {
+  entry = OverlayEntry(builder: (_) => LogoReveal(onDone: () {
         if (entry.mounted) entry.remove();
       }));
   overlay.insert(entry);
@@ -22,34 +24,80 @@ void playLoginReveal(BuildContext c, {required VoidCallback onPeak}) {
   WidgetsBinding.instance.addPostFrameCallback((_) => onPeak());
 }
 
-class _LogoReveal extends StatefulWidget {
-  const _LogoReveal({required this.onDone});
+/// Lapisan navy + logo yang menutup layar lalu memudar.
+///
+/// - [hold]      : lama logo diam sebelum mulai memudar.
+/// - [tunggu]    : pekerjaan yang harus selesai dulu (mis. cek sesi). Kalau
+///                 belum selesai, logo tetap diam -- tidak ada halaman kosong.
+/// - [mulaiPenuh]: `true` kalau lapisan sudah tampil sejak frame pertama
+///                 (kasus boot: layar sudah navy dari `index.html`), jadi
+///                 logonya tidak "tumbuh" lagi.
+class LogoReveal extends StatefulWidget {
+  const LogoReveal({
+    super.key,
+    required this.onDone,
+    this.hold = const Duration(milliseconds: 260),
+    this.tunggu,
+    this.mulaiPenuh = false,
+  });
+
   final VoidCallback onDone;
+  final Duration hold;
+  final Future<void>? tunggu;
+  final bool mulaiPenuh;
 
   @override
-  State<_LogoReveal> createState() => _LogoRevealState();
+  State<LogoReveal> createState() => _LogoRevealState();
 }
 
-class _LogoRevealState extends State<_LogoReveal>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1150));
+class _LogoRevealState extends State<LogoReveal> with TickerProviderStateMixin {
+  static const _msMasuk = 460;
+  static const _msKeluar = 380;
 
-  /// Masuk: 0 → .40 (lapisan menutup) · Jeda: .40 → .62 · Keluar: .62 → 1.
-  late final Animation<double> _masuk = CurvedAnimation(
-      parent: _c, curve: const Interval(0, .40, curve: Curves.easeOutCubic));
-  late final Animation<double> _keluar = CurvedAnimation(
-      parent: _c, curve: const Interval(.62, 1, curve: Curves.easeInOutCubic));
+  late final AnimationController _in = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: _msMasuk),
+    value: widget.mulaiPenuh ? 1 : 0,
+  );
+  late final AnimationController _out = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: _msKeluar));
+
+  /// Jeda ditahan dengan controller (bukan `Future.delayed`) supaya frame tetap
+  /// dijadwalkan selama logo diam — kalau tidak, `pumpAndSettle()` di test
+  /// berhenti sebelum jeda selesai dan overlay tidak pernah dilepas.
+  late final AnimationController _tahan =
+      AnimationController(vsync: this, duration: widget.hold);
+
+  late final Animation<double> _masuk =
+      CurvedAnimation(parent: _in, curve: Curves.easeOutCubic);
+  late final Animation<double> _keluar =
+      CurvedAnimation(parent: _out, curve: Curves.easeInOutCubic);
 
   @override
   void initState() {
     super.initState();
-    _c.forward().whenComplete(widget.onDone);
+    _jalan();
+  }
+
+  /// Masuk -> (tunggu selesai + diam [hold]) -> keluar.
+  Future<void> _jalan() async {
+    try {
+      if (!widget.mulaiPenuh) await _in.forward().orCancel;
+      final tunggu = widget.tunggu;
+      if (tunggu != null) await tunggu;
+      await _tahan.forward(from: 0).orCancel;
+      await _out.forward().orCancel;
+    } catch (_) {
+      return; // widget dilepas di tengah jalan
+    }
+    widget.onDone();
   }
 
   @override
   void dispose() {
-    _c.dispose();
+    _in.dispose();
+    _out.dispose();
+    _tahan.dispose();
     super.dispose();
   }
 
@@ -57,7 +105,7 @@ class _LogoRevealState extends State<_LogoReveal>
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     return AnimatedBuilder(
-      animation: _c,
+      animation: Listenable.merge([_in, _out]),
       builder: (c, _) {
         // Lapisan navy: menutup lalu menghilang.
         final op = (_masuk.value * (1 - _keluar.value)).clamp(0.0, 1.0);
