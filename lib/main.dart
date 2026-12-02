@@ -105,16 +105,24 @@ class _SplashState extends State<Splash> {
     _boot();
   }
 
+  /// `true` kalau Splash masih jadi halaman teratas.
+  ///
+  /// Kalau aplikasi dibuka langsung lewat tautan dalam (mis. `/#/auth`), Flutter
+  /// sudah menumpuk route tujuan di atas Splash. Navigasi otomatis di sini harus
+  /// berhenti, kalau tidak route tujuan ikut diganti saat masih dipakai — dan
+  /// Flutter melempar assert `_dependents.isEmpty` (layar merah).
+  bool get _stillOnTop => mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+
   Future<void> _boot() async {
     await Future<void>.delayed(const Duration(milliseconds: 900));
-    if (!mounted) return;
+    if (!_stillOnTop) return;
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user != null) {
         final appUser = await FirebaseService.i.userOnce(user.uid);
         if (appUser != null && appUser.active) {
           Session.user = appUser;
-          if (mounted) {
+          if (_stillOnTop) {
             Navigator.pushReplacementNamed(context, '/home');
             return;
           }
@@ -123,7 +131,7 @@ class _SplashState extends State<Splash> {
     } catch (e) {
       debugPrint('auto-login dilewati: $e');
     }
-    if (mounted) Navigator.pushReplacementNamed(context, '/auth');
+    if (_stillOnTop) Navigator.pushReplacementNamed(context, '/auth');
   }
 
   @override

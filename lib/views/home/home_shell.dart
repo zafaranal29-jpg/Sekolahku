@@ -837,10 +837,15 @@ class _AkunTab extends StatelessWidget {
       ),
       const SizedBox(height: 14),
       Btn('Keluar', () async {
+        final nav = Navigator.of(c, rootNavigator: true);
         await FirebaseService.i.logout();
-        if (c.mounted) {
-          Navigator.pushNamedAndRemoveUntil(c, '/auth', (r) => false);
-        }
+        if (!c.mounted) return;
+        // Tunggu satu frame: halaman ini masih dipakai sebagai context navigasi,
+        // kalau langsung dibuang dari dalam callback-nya sendiri Flutter bisa
+        // melempar assert `_dependents.isEmpty` (layar merah) di mode debug.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          nav.pushNamedAndRemoveUntil('/auth', (r) => false);
+        });
       }, outlined: true),
     ]);
   }
