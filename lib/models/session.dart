@@ -32,7 +32,21 @@ class ActiveChild {
 
 /// State login saat ini (in-memory). Diisi oleh [AuthService] saat login.
 class Session {
-  static AppUser? user;
+  static AppUser? _user;
+
+  /// Dokumen user yang sedang login.
+  static AppUser? get user => _user;
+
+  /// Setter selalu memperbarui [me], supaya layar yang sudah hidup (mis. Beranda
+  /// di dalam IndexedStack) ikut berubah saat profil diperbarui — dulu foto
+  /// profil baru muncul setelah aplikasi dibuka ulang.
+  static set user(AppUser? v) {
+    _user = v;
+    me.value = v;
+  }
+
+  /// Notifier untuk widget yang perlu ikut berubah saat profil berubah.
+  static final ValueNotifier<AppUser?> me = ValueNotifier<AppUser?>(null);
 
   /// Anak yang sedang dilihat oleh wali murid (NIS). Satu wali bisa punya
   /// lebih dari satu anak (PRD F13) — beranda menyediakan pemilih anak.

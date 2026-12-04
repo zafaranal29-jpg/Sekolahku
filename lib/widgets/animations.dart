@@ -63,6 +63,15 @@ class _FadeSlideInState extends State<FadeSlideIn>
   int _pulse = -1;
 
   @override
+  void initState() {
+    super.initState();
+    // Selesai animasi → build ulang tanpa lapisan opacity (lihat build()).
+    _c.addStatusListener((st) {
+      if (st == AnimationStatus.completed && mounted) setState(() {});
+    });
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Tab dipilih lagi → animasi masuk diputar dari awal.
@@ -79,6 +88,10 @@ class _FadeSlideInState extends State<FadeSlideIn>
 
   @override
   Widget build(BuildContext context) {
+    // Sesudah selesai, lapisan opacity/geser DILEPAS: di Flutter Web lapisan
+    // opacity yang tetap terpasang di atas konten yang di-scroll bisa
+    // meninggalkan area abu-abu (layer bounds basi). Animasi tetap sama.
+    if (_c.isCompleted) return widget.child;
     final t = CurvedAnimation(
       parent: _c,
       curve: Interval(

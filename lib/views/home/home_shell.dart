@@ -58,19 +58,28 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   List<_Tab> get _tabs {
-    const beranda = _Tab('Beranda', Icons.home_outlined, Icons.home_rounded, _Beranda());
-    const mading = _Tab('Mading', Icons.campaign_outlined, Icons.campaign_rounded, MadingScreen());
-    const kalender = _Tab('Kalender', Icons.calendar_month_outlined, Icons.calendar_month_rounded, KalenderScreen());
-    const layanan = _Tab('Layanan', Icons.support_agent_outlined, Icons.support_agent_rounded, LayananScreen());
-    const koperasi = _Tab('Koperasi', Icons.storefront_outlined, Icons.storefront_rounded, KoperasiScreen());
+    const beranda =
+        _Tab('Beranda', Icons.home_outlined, Icons.home_rounded, _Beranda());
+    const mading = _Tab('Mading', Icons.campaign_outlined,
+        Icons.campaign_rounded, MadingScreen());
+    const kalender = _Tab('Kalender', Icons.calendar_month_outlined,
+        Icons.calendar_month_rounded, KalenderScreen());
+    const layanan = _Tab('Layanan', Icons.support_agent_outlined,
+        Icons.support_agent_rounded, LayananScreen());
+    const koperasi = _Tab('Koperasi', Icons.storefront_outlined,
+        Icons.storefront_rounded, KoperasiScreen());
 
     if (Session.isKoperasi) {
       return const [
         beranda,
-        _Tab('Belanja', Icons.shopping_bag_outlined, Icons.shopping_bag_rounded, KoperasiScreen(initialTab: 0)),
-        _Tab('Pesanan', Icons.receipt_long_outlined, Icons.receipt_long_rounded, KoperasiScreen(initialTab: 1)),
-        _Tab('Kelola', Icons.inventory_2_outlined, Icons.inventory_2_rounded, KoperasiScreen(initialTab: 2)),
-        _Tab('Rekap', Icons.bar_chart_outlined, Icons.bar_chart_rounded, KoperasiScreen(initialTab: 3)),
+        _Tab('Belanja', Icons.shopping_bag_outlined, Icons.shopping_bag_rounded,
+            KoperasiScreen(initialTab: 0)),
+        _Tab('Pesanan', Icons.receipt_long_outlined, Icons.receipt_long_rounded,
+            KoperasiScreen(initialTab: 1)),
+        _Tab('Kelola', Icons.inventory_2_outlined, Icons.inventory_2_rounded,
+            KoperasiScreen(initialTab: 2)),
+        _Tab('Rekap', Icons.bar_chart_outlined, Icons.bar_chart_rounded,
+            KoperasiScreen(initialTab: 3)),
         mading,
       ];
     }
@@ -79,7 +88,8 @@ class _HomeShellState extends State<HomeShell> {
         beranda,
         mading,
         kalender,
-        _Tab('Manajemen', Icons.groups_outlined, Icons.groups_rounded, PenggunaScreen()),
+        _Tab('Manajemen', Icons.groups_outlined, Icons.groups_rounded,
+            PenggunaScreen()),
         layanan,
         koperasi,
       ];
@@ -88,7 +98,8 @@ class _HomeShellState extends State<HomeShell> {
       beranda,
       mading,
       kalender,
-      _Tab('Akademik', Icons.school_outlined, Icons.school_rounded, AkademikScreen()),
+      _Tab('Akademik', Icons.school_outlined, Icons.school_rounded,
+          AkademikScreen()),
       layanan,
       koperasi,
     ];
@@ -160,6 +171,14 @@ class _TabMasukState extends State<_TabMasuk>
       CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
 
   @override
+  void initState() {
+    super.initState();
+    _c.addStatusListener((st) {
+      if (st == AnimationStatus.completed && mounted) setState(() {});
+    });
+  }
+
+  @override
   void didUpdateWidget(covariant _TabMasuk lama) {
     super.didUpdateWidget(lama);
     if (widget.aktif && !lama.aktif) _c.forward(from: 0);
@@ -172,15 +191,19 @@ class _TabMasukState extends State<_TabMasuk>
   }
 
   @override
-  Widget build(BuildContext c) => FadeTransition(
-        opacity: _t,
-        child: SlideTransition(
-          position: Tween<Offset>(
-                  begin: const Offset(0, .022), end: Offset.zero)
-              .animate(_t),
-          child: widget.child,
-        ),
-      );
+  Widget build(BuildContext c) {
+    // Selesai → kembalikan isi apa adanya. Lapisan opacity permanen di atas
+    // ListView bikin area abu-abu saat digulir (bug render Flutter Web).
+    if (_c.isCompleted) return widget.child;
+    return FadeTransition(
+      opacity: _t,
+      child: SlideTransition(
+        position: Tween<Offset>(begin: const Offset(0, .022), end: Offset.zero)
+            .animate(_t),
+        child: widget.child,
+      ),
+    );
+  }
 }
 
 /// Bilah navigasi bawah dengan pil yang meluncur halus antar tab.
@@ -191,7 +214,8 @@ class _BottomBar extends StatelessWidget {
   final List<_Tab> tabs;
   final int index;
   final ValueChanged<int> onTap;
-  const _BottomBar({required this.tabs, required this.index, required this.onTap});
+  const _BottomBar(
+      {required this.tabs, required this.index, required this.onTap});
 
   static const _tinggi = 66.0;
   static const _pilW = 46.0;
@@ -254,7 +278,8 @@ class _NavItem extends StatelessWidget {
   final _Tab tab;
   final bool active;
   final VoidCallback onTap;
-  const _NavItem({required this.tab, required this.active, required this.onTap});
+  const _NavItem(
+      {required this.tab, required this.active, required this.onTap});
 
   @override
   Widget build(BuildContext c) => Semantics(
@@ -311,7 +336,7 @@ class _NavItem extends StatelessWidget {
             ),
           ),
         ),
-        );
+      );
 }
 
 // =====================================================================
@@ -345,69 +370,91 @@ class _HomeHeader extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext c) {
-    final initial = Session.name.isEmpty
-        ? '?'
-        : Session.name.trim().characters.first.toUpperCase();
-    return HeroSheen(
-      child: GCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Container(
-              width: 46,
-              height: 46,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: .16),
-                  borderRadius: BorderRadius.circular(15)),
-              child: Text(initial,
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
+  Widget build(BuildContext c) => ValueListenableBuilder<AppUser?>(
+        // Ikut berubah begitu foto/nama di halaman Profil disimpan.
+        valueListenable: Session.me,
+        builder: (c, aku, _) {
+          final nama = aku?.name ?? Session.name;
+          final foto = aku?.photoUrl ?? '';
+          final initial = nama.trim().isEmpty
+              ? '?'
+              : nama.trim().characters.first.toUpperCase();
+          return HeroSheen(
+            child: GCard(
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_sapaan,
+                    Row(children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        alignment: Alignment.center,
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: .16),
+                            borderRadius: BorderRadius.circular(15)),
+                        child: foto.isEmpty
+                            ? Text(initial,
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800))
+                            : Image.network(foto,
+                                width: 46,
+                                height: 46,
+                                fit: BoxFit.cover,
+                                errorBuilder: (c, e, s) => Text(initial,
+                                    style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w800))),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_sapaan,
+                                  style: const TextStyle(
+                                      color: Colors.white70, fontSize: 11.5)),
+                              const SizedBox(height: 1),
+                              Text(nama,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 16.5,
+                                      height: 1.18,
+                                      fontWeight: FontWeight.w800)),
+                            ]),
+                      ),
+                      if (ring != null) ...[const SizedBox(width: 6), ring!],
+                    ]),
+                    const SizedBox(height: 10),
+                    Text(sub,
                         style: const TextStyle(
-                            color: Colors.white70, fontSize: 11.5)),
-                    const SizedBox(height: 1),
-                    Text(Session.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16.5,
-                            height: 1.18,
-                            fontWeight: FontWeight.w800)),
+                            color: Colors.white70,
+                            fontSize: 11.5,
+                            height: 1.45)),
+                    const SizedBox(height: 10),
+                    Wrap(spacing: 6, runSpacing: 6, children: [
+                      Pill(roleLabel(Session.role),
+                          bg: Colors.white24, fg: Colors.white),
+                      if (Session.isWaliKelas)
+                        Pill('Wali kelas ${Session.waliKelas}',
+                            bg: Colors.white24, fg: Colors.white),
+                      if (Session.isKetua)
+                        Pill(Session.user!.jabatan!.label,
+                            bg: Colors.white24, fg: Colors.white),
+                      if (Session.isSiswa && (Session.kelas ?? '').isNotEmpty)
+                        Pill('Kelas ${Session.kelas}',
+                            bg: Colors.white24, fg: Colors.white),
+                    ]),
                   ]),
             ),
-            if (ring != null) ...[const SizedBox(width: 6), ring!],
-          ]),
-          const SizedBox(height: 10),
-          Text(sub,
-              style: const TextStyle(
-                  color: Colors.white70, fontSize: 11.5, height: 1.45)),
-          const SizedBox(height: 10),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            Pill(roleLabel(Session.role), bg: Colors.white24, fg: Colors.white),
-            if (Session.isWaliKelas)
-              Pill('Wali kelas ${Session.waliKelas}',
-                  bg: Colors.white24, fg: Colors.white),
-            if (Session.isKetua)
-              Pill(Session.user!.jabatan!.label,
-                  bg: Colors.white24, fg: Colors.white),
-            if (Session.isSiswa && (Session.kelas ?? '').isNotEmpty)
-              Pill('Kelas ${Session.kelas}',
-                  bg: Colors.white24, fg: Colors.white),
-          ]),
-        ]),
-      ),
-    );
-  }
+          );
+        },
+      );
 }
 
 /// Aksi kanan header Beranda: pintasan Menu (semua fitur) dan Akun.
@@ -430,7 +477,8 @@ class _HeaderActions extends StatelessWidget {
       );
 
   @override
-  Widget build(BuildContext c) => Row(mainAxisSize: MainAxisSize.min, children: [
+  Widget build(BuildContext c) =>
+      Row(mainAxisSize: MainAxisSize.min, children: [
         _round(Icons.grid_view_rounded, () => go(c, const _MenuTab())),
         const SizedBox(width: 8),
         _round(Icons.person_outline_rounded, () => go(c, const _AkunTab())),
@@ -443,7 +491,8 @@ class _SiswaHome extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final nis = Session.nis ?? '';
-    return AppPage.named('Beranda', back: false,
+    return AppPage.named('Beranda',
+        back: false,
         action: const _HeaderActions(),
         children: _stagger([
           // Ring kehadiran saja — kartu statistik & aksi cepat dihapus
@@ -506,8 +555,8 @@ class _GuruHome extends StatelessWidget {
           more: 'Lihat semua', onMore: () => go(c, const MadingScreen())),
       const _MadingPreview(),
     ];
-    return AppPage.named('Beranda', back: false,
-        action: const _HeaderActions(), children: _stagger(items));
+    return AppPage.named('Beranda',
+        back: false, action: const _HeaderActions(), children: _stagger(items));
   }
 }
 
@@ -519,15 +568,16 @@ class _WaliHome extends StatefulWidget {
 
 class _WaliHomeState extends State<_WaliHome> {
   @override
-  Widget build(BuildContext c) => AppPage.named('Beranda', back: false,
-          action: const _HeaderActions(), children: _stagger([
+  Widget build(BuildContext c) => AppPage.named('Beranda',
+      back: false,
+      action: const _HeaderActions(),
+      children: _stagger([
         const _HomeHeader(sub: 'Pantau perkembangan anak Anda'),
         StreamBuilder<List<ParentLink>>(
           stream: FirebaseService.i.linksForParent(Session.uid ?? ''),
           builder: (c, snap) {
-            final approved = (snap.data ?? [])
-                .where((l) => l.approved)
-                .toList();
+            final approved =
+                (snap.data ?? []).where((l) => l.approved).toList();
             final pending =
                 (snap.data ?? []).where((l) => !l.approved).toList();
             if (snap.connectionState == ConnectionState.waiting) {
@@ -536,7 +586,8 @@ class _WaliHomeState extends State<_WaliHome> {
             if (approved.isEmpty) {
               return Column(children: [
                 const EmptyState('🔗', 'Belum ada anak tertaut',
-                    sub: 'Ajukan tautan anak, lalu tunggu persetujuan wali kelas.'),
+                    sub:
+                        'Ajukan tautan anak, lalu tunggu persetujuan wali kelas.'),
                 Btn('Ajukan tautan anak', () => showAjukanTautanSheet(c)),
                 if (pending.isNotEmpty)
                   Card2(
@@ -554,8 +605,7 @@ class _WaliHomeState extends State<_WaliHome> {
             }
             // Urutan prioritas: pilihan aktif → anak terakhir dipakai → pertama.
             final wanted = Session.activeChildNis ?? Session.user?.lastChildNis;
-            final current = approved.firstWhere(
-                (l) => l.nis == wanted,
+            final current = approved.firstWhere((l) => l.nis == wanted,
                 orElse: () => approved.first);
             if (Session.activeChildNis != current.nis) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -583,8 +633,7 @@ class _WaliHomeState extends State<_WaliHome> {
                                   child: Text('${l.studentName} · ${l.kelas}')),
                           ],
                           onChanged: (v) {
-                            final link =
-                                approved.firstWhere((l) => l.nis == v);
+                            final link = approved.firstWhere((l) => l.nis == v);
                             Session.setActiveChild(
                                 nis: link.nis,
                                 name: link.studentName,
@@ -642,8 +691,10 @@ class _AdminHome extends StatelessWidget {
   const _AdminHome();
 
   @override
-  Widget build(BuildContext c) => AppPage.named('Beranda', back: false,
-          action: const _HeaderActions(), children: _stagger([
+  Widget build(BuildContext c) => AppPage.named('Beranda',
+      back: false,
+      action: const _HeaderActions(),
+      children: _stagger([
         const _HomeHeader(sub: 'Pusat kendali sekolah'),
         StreamBuilder<List<AppUser>>(
           stream: FirebaseService.i.usersStream(),
@@ -683,10 +734,26 @@ class _AdminHome extends StatelessWidget {
         ),
         _SectionTitle('Manajemen'),
         _QuickGrid(items: [
-          (Icons.groups_rounded, 'Pengguna', () => go(c, const PenggunaScreen())),
-          (Icons.school_outlined, 'Kelas & siswa', () => go(c, const PenggunaScreen(initialTab: 1))),
-          (Icons.campaign_outlined, 'Mading', () => go(c, const MadingScreen())),
-          (Icons.calendar_month_outlined, 'Kalender', () => go(c, const KalenderScreen())),
+          (
+            Icons.groups_rounded,
+            'Pengguna',
+            () => go(c, const PenggunaScreen())
+          ),
+          (
+            Icons.school_outlined,
+            'Kelas & siswa',
+            () => go(c, const PenggunaScreen(initialTab: 1))
+          ),
+          (
+            Icons.campaign_outlined,
+            'Mading',
+            () => go(c, const MadingScreen())
+          ),
+          (
+            Icons.calendar_month_outlined,
+            'Kalender',
+            () => go(c, const KalenderScreen())
+          ),
         ]),
         const SizedBox(height: 8),
         _SectionTitle('Jejak audit terakhir'),
@@ -711,8 +778,8 @@ class _AdminHome extends StatelessWidget {
                             Text('${l.type} · ${l.targetName}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style:
-                                    const TextStyle(fontWeight: FontWeight.w600)),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w600)),
                             Text('${l.actorName} · ${fmtRelative(l.at)}',
                                 style: const TextStyle(
                                     color: kMuted, fontSize: 11)),
@@ -731,18 +798,18 @@ class _KoperasiHome extends StatelessWidget {
   const _KoperasiHome();
 
   @override
-  Widget build(BuildContext c) => AppPage.named('Beranda', back: false,
-          action: const _HeaderActions(), children: _stagger([
+  Widget build(BuildContext c) => AppPage.named('Beranda',
+      back: false,
+      action: const _HeaderActions(),
+      children: _stagger([
         const _HomeHeader(sub: 'Kelola pesanan & stok koperasi'),
         StreamBuilder<List<Order>>(
           stream: FirebaseService.i.ordersStream(),
           builder: (c, os) {
             final orders = os.data ?? const <Order>[];
-            final baru = orders
-                .where((o) => o.status == 'Menunggu Verifikasi')
-                .length;
-            final siap =
-                orders.where((o) => o.status == 'Siap Diambil').length;
+            final baru =
+                orders.where((o) => o.status == 'Menunggu Verifikasi').length;
+            final siap = orders.where((o) => o.status == 'Siap Diambil').length;
             return StreamBuilder<List<Product>>(
               stream: FirebaseService.i.productsStream(),
               builder: (c, ps) {
@@ -760,9 +827,21 @@ class _KoperasiHome extends StatelessWidget {
         const SizedBox(height: 8),
         _SectionTitle('Aksi cepat'),
         _QuickGrid(items: [
-          (Icons.receipt_long_outlined, 'Pesanan masuk', () => go(c, const KoperasiScreen())),
-          (Icons.inventory_2_outlined, 'Kelola produk', () => go(c, const KoperasiScreen(initialTab: 2))),
-          (Icons.bar_chart_rounded, 'Rekap penjualan', () => go(c, const KoperasiScreen(initialTab: 3))),
+          (
+            Icons.receipt_long_outlined,
+            'Pesanan masuk',
+            () => go(c, const KoperasiScreen())
+          ),
+          (
+            Icons.inventory_2_outlined,
+            'Kelola produk',
+            () => go(c, const KoperasiScreen(initialTab: 2))
+          ),
+          (
+            Icons.bar_chart_rounded,
+            'Rekap penjualan',
+            () => go(c, const KoperasiScreen(initialTab: 3))
+          ),
         ]),
       ]));
 }
@@ -810,16 +889,18 @@ class _MenuTab extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext c) => AppPage.named('Menu', back: true,
-          action: const _HeaderActions(), children: [
-        for (final item in _items())
-          actionCard(
-            emoji: item.$1,
-            title: item.$2,
-            sub: _subFor(item.$2),
-            onTap: () => go(c, item.$3),
-          ),
-      ]);
+  Widget build(BuildContext c) => AppPage.named('Menu',
+          back: true,
+          action: const _HeaderActions(),
+          children: [
+            for (final item in _items())
+              actionCard(
+                emoji: item.$1,
+                title: item.$2,
+                sub: _subFor(item.$2),
+                onTap: () => go(c, item.$3),
+              ),
+          ]);
 
   String _subFor(String title) => switch (title) {
         'Mading & pengumuman' => 'Pengumuman sekolah dan posting kelas',
@@ -927,16 +1008,14 @@ class _StatBox extends StatelessWidget {
               color: kSurface,
               borderRadius: BorderRadius.circular(kRCard),
               border: Border.all(color: kLine)),
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AnimatedCount(value.toDouble(),
-                    style: const TextStyle(
-                        fontSize: 22, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 2),
-                Text(label,
-                    style: const TextStyle(color: kMuted, fontSize: 11.5)),
-              ]),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            AnimatedCount(value.toDouble(),
+                style:
+                    const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 2),
+            Text(label, style: const TextStyle(color: kMuted, fontSize: 11.5)),
+          ]),
         ),
       );
 }
@@ -1003,7 +1082,8 @@ class _AgendaPreview extends StatelessWidget {
         stream: FirebaseService.i.agendasStream(),
         builder: (c, snap) {
           if (!snap.hasData) {
-            return const Shimmer(child: SkeletonList(count: 3, hasLeading: false));
+            return const Shimmer(
+                child: SkeletonList(count: 3, hasLeading: false));
           }
           final now = DateTime.now();
           final list = (snap.data ?? [])
@@ -1032,8 +1112,8 @@ class _AgendaPreview extends StatelessWidget {
                                   fontWeight: FontWeight.w700, fontSize: 13.5)),
                           const SizedBox(height: 3),
                           Text('${fmtDate(a.date)} · ${a.jenis}',
-                              style: const TextStyle(
-                                  color: kMuted, fontSize: 11)),
+                              style:
+                                  const TextStyle(color: kMuted, fontSize: 11)),
                         ]),
                   ),
                   const SizedBox(width: 6),
@@ -1053,8 +1133,8 @@ class _MadingPreview extends StatelessWidget {
         stream: FirebaseService.i.madingsStream(),
         builder: (c, snap) {
           if (!snap.hasData) {
-  return const Shimmer(child: SkeletonList(count: 4));
-}
+            return const Shimmer(child: SkeletonList(count: 4));
+          }
           final list = (snap.data ?? [])
               .where((m) => Session.user != null && m.visibleTo(Session.user!))
               .take(2)

@@ -143,10 +143,11 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
   Widget _cartBar(BuildContext c) {
     final total = _total();
     final item = cart.values.fold(0, (a, b) => a + b);
-    return Card2(
+    // Tanpa kartu latar: dulu panel biru muda selebar layar menutupi produk
+    // di kiri-kanan tombol. Sekarang hanya teks + tombol yang terlihat.
+    return Column(
       key: _cartBarKey,
-      color: kSoft,
-      child: Column(children: [
+      children: [
         InkWell(
           onTap: () => _keranjangSheet(c),
           borderRadius: BorderRadius.circular(12),
@@ -174,9 +175,9 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
             ]),
           ]),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Btn('Checkout · ${rp(total)}', () => _checkout(c)),
-      ]),
+      ],
     );
   }
 
@@ -1355,7 +1356,9 @@ class _CartToastState extends State<_CartToast>
                     padding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 9),
                     decoration: BoxDecoration(
-                      color: kPrimary,
+                      // Sedikit transparan supaya produk di belakangnya tetap
+                      // kelihatan saat popup muncul.
+                      color: kPrimary.withValues(alpha: .78),
                       borderRadius: BorderRadius.circular(kRPill),
                       boxShadow: [
                         BoxShadow(
