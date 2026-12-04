@@ -30,7 +30,10 @@ migrate_working_dir/
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
-/build/
+# Hasil build web ikut di-commit: Vercel tidak punya Flutter SDK,
+# jadi yang di-deploy adalah build/web (lihat vercel.json).
+/build/*
+!/build/web/
 /coverage/
 
 # Symbolication related

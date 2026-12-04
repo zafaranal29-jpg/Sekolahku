@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="/">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="SekolahKu — mading, kalender, nilai, absensi, layanan, dan koperasi sekolah dalam satu aplikasi.">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="SekolahKu">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>SekolahKu</title>
+    <link rel="manifest" href="manifest.json">
+
+    <!-- Layar tunggu sebelum Flutter siap. Visual & posisinya sama dengan
+         overlay LogoReveal di dalam aplikasi (logo 96px di tengah, teks
+         SEKOLAHKU di 82% tinggi layar) supaya peralihannya tidak terlihat. -->
+    <style>
+      html, body { margin: 0; height: 100%; background: #10294A; }
+      #boot {
+        position: fixed; inset: 0; z-index: 9999;
+        background: linear-gradient(160deg, #10294A 0%, #0A1B33 100%);
+        transition: opacity .3s ease;
+        font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+      }
+      #boot .cincin {
+        position: absolute; left: 50%; top: 50%;
+        width: 176px; height: 176px; box-sizing: border-box;
+        transform: translate(-50%, -50%);
+        border: 1.2px solid rgba(255, 255, 255, .18);
+        border-radius: 50%;
+      }
+      #boot .busur {
+        position: absolute; left: 50%; top: 50%;
+        width: 176px; height: 176px;
+        transform: translate(-50%, -50%);
+      }
+      #boot .logo {
+        position: absolute; left: 50%; top: 50%;
+        width: 96px; height: 96px; padding: 14px; box-sizing: border-box;
+        border-radius: 28px; background: #fff;
+        transform: translate(-50%, -50%);
+        box-shadow: 0 14px 30px rgba(0, 0, 0, .22);
+        object-fit: contain;
+      }
+      #boot .nama {
+        position: absolute; left: 0; right: 0; bottom: 18%;
+        text-align: center; color: #fff;
+        font-size: 12px; font-weight: 800; letter-spacing: 3px;
+      }
+    </style>
+  </head>
+  <body style="background:#10294A;margin:0">
+    <div id="boot">
+      <div class="cincin"></div>
+      <svg class="busur" viewBox="0 0 176 176" aria-hidden="true">
+        <circle cx="88" cy="88" r="86.5" fill="none" stroke="#fff"
+                stroke-opacity=".92" stroke-width="2.6" stroke-linecap="round"
+                stroke-dasharray="99 545" transform="rotate(-90 88 88)"/>
+      </svg>
+      <img class="logo" src="icons/Icon-512.png" alt="SekolahKu">
+      <div class="nama">SEKOLAHKU</div>
+    </div>
+
+    <script src="flutter_bootstrap.js" async></script>
+    <script>
+      // Hapus layar tunggu begitu frame pertama Flutter tampil.
+      window.addEventListener('flutter-first-frame', function () {
+        var b = document.getElementById('boot');
+        if (!b) return;
+        b.style.opacity = '0';
+        setTimeout(function () { b.remove(); }, 320);
+      });
+    </script>
+  </body>
+</html>
