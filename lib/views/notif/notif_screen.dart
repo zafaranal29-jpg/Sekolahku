@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/notif.dart';
@@ -17,10 +18,14 @@ class NotifBell extends StatelessWidget {
   Widget build(BuildContext c) => StreamBuilder<List<AppNotif>>(
         stream: FirebaseService.i.notifsStream(),
         builder: (c, snap) {
+          // Slot ikon app bar: kalau stream gagal, sembunyikan lonceng saja
+          // (blok galat besar di sini akan merusak tinggi app bar).
+          if (snap.hasError) return const SizedBox.shrink();
           final mine = (snap.data ?? []).where((n) => n.mine).toList();
           final unread = mine.where((n) => !n.readForMe).length;
           return Stack(alignment: Alignment.center, children: [
             IconButton(
+              tooltip: 'Notifikasi',
               icon: const Icon(Icons.notifications_none_rounded),
               onPressed: () => go(c, const NotifScreen()),
             ),
@@ -29,7 +34,8 @@ class NotifBell extends StatelessWidget {
                 right: 6,
                 top: 6,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                   decoration: BoxDecoration(
                       color: kRed, borderRadius: BorderRadius.circular(10)),
                   child: Text('$unread',
@@ -54,13 +60,17 @@ class NotifScreen extends StatelessWidget {
           StreamBuilder<List<AppNotif>>(
             stream: FirebaseService.i.notifsStream(),
             builder: (c, snap) {
+              if (snap.hasError) {
+                return GalatMuatan(pesan: pesanGalat(snap.error));
+              }
               if (!snap.hasData) {
-  return const Shimmer(child: SkeletonList(count: 4));
-}
+                return const TundaGalat(
+                    child: Shimmer(child: SkeletonList(count: 4)));
+              }
               final mine = (snap.data ?? []).where((n) => n.mine).toList();
               if (mine.isEmpty) {
-                return const _Empty(Icons.notifications_none_rounded,
-                    'Belum ada notifikasi',
+                return const _Empty(
+                    Icons.notifications_none_rounded, 'Belum ada notifikasi',
                     sub:
                         'Pengumuman, nilai baru, dan perubahan status akan muncul di sini.');
               }
@@ -86,33 +96,32 @@ class NotifScreen extends StatelessWidget {
         IconTile(icon, bg: bg, fg: fg),
         const SizedBox(width: 12),
         Expanded(
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(n.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontWeight: unread ? FontWeight.w800 : FontWeight.w700,
-                        fontSize: 13.5)),
-                const SizedBox(height: 2),
-                Text(n.sub,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: kMuted, fontSize: 11.5, height: 1.35)),
-                const SizedBox(height: 3),
-                Text(fmtRelative(n.createdAt),
-                    style: const TextStyle(color: kMuted, fontSize: 10.5)),
-              ]),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(n.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontWeight: unread ? FontWeight.w800 : FontWeight.w700,
+                    fontSize: 13.5)),
+            const SizedBox(height: 2),
+            Text(n.sub,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    color: kMuted, fontSize: 11.5, height: 1.35)),
+            const SizedBox(height: 3),
+            Text(fmtRelative(n.createdAt),
+                style: const TextStyle(color: kMuted, fontSize: 10.5)),
+          ]),
         ),
         if (unread) ...[
           const SizedBox(width: 8),
           Container(
               width: 8,
               height: 8,
-              decoration: const BoxDecoration(
-                  color: kPrimary, shape: BoxShape.circle)),
+              decoration:
+                  const BoxDecoration(color: kPrimary, shape: BoxShape.circle)),
         ],
       ]),
     );
@@ -147,7 +156,8 @@ class NotifScreen extends StatelessWidget {
                               style: TextStyle(
                                   fontSize: 15.5, fontWeight: FontWeight.w800)),
                           SizedBox(height: 2),
-                          Text('Terkirim ke siswa kelas terpilih & wali muridnya.',
+                          Text(
+                              'Terkirim ke siswa kelas terpilih & wali muridnya.',
                               style: TextStyle(color: kMuted, fontSize: 11.5)),
                         ]),
                   ),
@@ -156,8 +166,10 @@ class NotifScreen extends StatelessWidget {
                 StreamBuilder<List<SchoolClass>>(
                   stream: FirebaseService.i.classesStream(),
                   builder: (c, snap) {
-                    final items =
-                        (snap.data ?? []).map((e) => e.nama).toList();
+                    if (snap.hasError) {
+                      return GalatMuatan(pesan: pesanGalat(snap.error));
+                    }
+                    final items = (snap.data ?? []).map((e) => e.nama).toList();
                     return DropdownButtonFormField<String>(
                       initialValue: kelas,
                       decoration: const InputDecoration(labelText: 'Kelas'),
@@ -173,34 +185,37 @@ class NotifScreen extends StatelessWidget {
                 Field('Judul', controller: judul, icon: Icons.title_rounded),
                 Field('Pesan',
                     controller: isi, maxLines: 4, icon: Icons.notes_rounded),
-                Btn(busy ? 'Mengirim...' : 'Kirim notifikasi',
-                    busy ? null : () async {
-                  if (kelas == null ||
-                      judul.text.trim().isEmpty ||
-                      isi.text.trim().isEmpty) {
-                    toast(sheet, 'Lengkapi kelas, judul, dan pesan');
-                    return;
-                  }
-                  setSheet(() => busy = true);
-                  try {
-                    await FirebaseService.i.notify(
-                      title: judul.text.trim(),
-                      sub: isi.text.trim(),
-                      emoji: '📚',
-                      type: 'pelajaran',
-                      toKelas: kelas,
-                    );
-                    if (sheet.mounted) Navigator.pop(sheet);
-                    if (c.mounted) {
-                      toast(c, 'Notifikasi terkirim ke $kelas');
-                    }
-                  } catch (e) {
-                    if (sheet.mounted) {
-                      setSheet(() => busy = false);
-                      toast(sheet, 'Gagal: $e');
-                    }
-                  }
-                }),
+                Btn(
+                    busy ? 'Mengirim...' : 'Kirim notifikasi',
+                    busy
+                        ? null
+                        : () async {
+                            if (kelas == null ||
+                                judul.text.trim().isEmpty ||
+                                isi.text.trim().isEmpty) {
+                              toast(sheet, 'Lengkapi kelas, judul, dan pesan');
+                              return;
+                            }
+                            setSheet(() => busy = true);
+                            try {
+                              await FirebaseService.i.notify(
+                                title: judul.text.trim(),
+                                sub: isi.text.trim(),
+                                emoji: '📚',
+                                type: 'pelajaran',
+                                toKelas: kelas,
+                              );
+                              if (sheet.mounted) Navigator.pop(sheet);
+                              if (c.mounted) {
+                                toast(c, 'Notifikasi terkirim ke $kelas');
+                              }
+                            } catch (e) {
+                              if (sheet.mounted) {
+                                setSheet(() => busy = false);
+                                toast(sheet, pesanGalat(e));
+                              }
+                            }
+                          }),
               ],
             ),
           ),

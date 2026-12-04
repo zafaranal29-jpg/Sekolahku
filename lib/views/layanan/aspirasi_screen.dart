@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/layanan.dart';
 import 'package:sekolahku/models/session.dart';
@@ -37,13 +38,14 @@ class AspirasiScreen extends StatelessWidget {
             ),
             builder: (c, snap) {
               if (snap.hasError) {
-                return const _Empty(Icons.warning_amber_rounded,
-                    'Tidak bisa memuat aspirasi',
+                return const _Empty(
+                    Icons.warning_amber_rounded, 'Tidak bisa memuat aspirasi',
                     sub: 'Periksa izin akses atau coba lagi.');
               }
               if (!snap.hasData) {
-  return const Shimmer(child: SkeletonList(count: 4));
-}
+                return const TundaGalat(
+                    child: Shimmer(child: SkeletonList(count: 4)));
+              }
               final list = snap.data ?? const <Aspiration>[];
               if (list.isEmpty) {
                 return const _Empty(Icons.forum_outlined, 'Belum ada aspirasi',
@@ -71,17 +73,16 @@ class AspirasiScreen extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(a.displayBy,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 13.5)),
-                  const SizedBox(height: 2),
-                  Text(
-                      '${a.kelas.isEmpty ? 'Umum' : a.kelas} · ${fmtRelative(a.createdAt)}',
-                      style: const TextStyle(color: kMuted, fontSize: 11)),
-                ]),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(a.displayBy,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5)),
+              const SizedBox(height: 2),
+              Text(
+                  '${a.kelas.isEmpty ? 'Umum' : a.kelas} · ${fmtRelative(a.createdAt)}',
+                  style: const TextStyle(color: kMuted, fontSize: 11)),
+            ]),
           ),
           const SizedBox(width: 8),
           Pill.status(a.status),
@@ -96,25 +97,25 @@ class AspirasiScreen extends StatelessWidget {
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
                 color: kSoft, borderRadius: BorderRadius.circular(12)),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: [
-                    const Icon(Icons.reply_rounded, size: 14, color: kPrimary),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text('Tanggapan ${a.repliedBy ?? ''}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 11.5,
-                              color: kPrimary)),
-                    ),
-                  ]),
-                  const SizedBox(height: 4),
-                  Text(a.reply!, style: const TextStyle(fontSize: 12, height: 1.45)),
-                ]),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.reply_rounded, size: 14, color: kPrimary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text('Tanggapan ${a.repliedBy ?? ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11.5,
+                          color: kPrimary)),
+                ),
+              ]),
+              const SizedBox(height: 4),
+              Text(a.reply!,
+                  style: const TextStyle(fontSize: 12, height: 1.45)),
+            ]),
           ),
         ],
         if (canReply && a.status != 'Selesai') ...[
@@ -169,8 +170,10 @@ class _AspirasiFormState extends State<AspirasiForm> {
             controller: body, maxLines: 5, icon: Icons.edit_note_rounded),
         Card2(
           child: Row(children: [
-            IconTile(anon ? Icons.visibility_off_outlined : Icons.forum_outlined,
-                bg: kSoft, fg: kPrimary),
+            IconTile(
+                anon ? Icons.visibility_off_outlined : Icons.forum_outlined,
+                bg: kSoft,
+                fg: kPrimary),
             const SizedBox(width: 12),
             const Expanded(
               child: Column(
@@ -215,7 +218,7 @@ class _AspirasiFormState extends State<AspirasiForm> {
       Navigator.pop(context);
       toast(context, 'Aspirasi terkirim');
     } catch (e) {
-      if (mounted) toast(context, 'Gagal: $e');
+      if (mounted) toast(context, pesanGalat(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -235,8 +238,8 @@ Widget _callout(IconData icon, String text) => Card2(
         const SizedBox(width: 10),
         Expanded(
           child: Text(text,
-              style: const TextStyle(
-                  color: kMuted, fontSize: 11.5, height: 1.45)),
+              style:
+                  const TextStyle(color: kMuted, fontSize: 11.5, height: 1.45)),
         ),
       ]),
     );

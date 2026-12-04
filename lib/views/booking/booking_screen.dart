@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/layanan.dart';
 import 'package:sekolahku/models/session.dart';
@@ -64,9 +65,13 @@ class BookingScreen extends StatelessWidget {
           stream: FirebaseService.i
               .bookingsStream(mineUid: mine ? Session.uid : null),
           builder: (c, snap) {
+            if (snap.hasError) {
+              return GalatMuatan(pesan: pesanGalat(snap.error));
+            }
             if (!snap.hasData) {
-  return const Shimmer(child: SkeletonList(count: 4));
-}
+              return const TundaGalat(
+                  child: Shimmer(child: SkeletonList(count: 4)));
+            }
             final list = snap.data ?? const <BookingReq>[];
             if (list.isEmpty) {
               return const EmptyState('📆', 'Belum ada booking',
@@ -102,8 +107,8 @@ class BookingScreen extends StatelessWidget {
                           size: 13, color: kMuted),
                       const SizedBox(width: 4),
                       Text('${b.start}–${b.end}',
-                          style: const TextStyle(
-                              color: kMuted, fontSize: 11.5)),
+                          style:
+                              const TextStyle(color: kMuted, fontSize: 11.5)),
                     ]),
                   ]),
             ),
@@ -148,8 +153,8 @@ class BookingScreen extends StatelessWidget {
               Expanded(
                 child: _miniBtn('Tolak', Icons.close_rounded, kRed,
                     onTap: () async {
-                  await FirebaseService.i.decideBooking(b: b,
-                      approve: false, reason: 'Jadwal tidak tersedia');
+                  await FirebaseService.i.decideBooking(
+                      b: b, approve: false, reason: 'Jadwal tidak tersedia');
                   if (c.mounted) toast(c, 'Booking ditolak');
                 }),
               ),
@@ -179,8 +184,16 @@ class _BookingFormState extends State<BookingForm> {
   bool busy = false;
 
   static const _jam = [
-    '07:00', '08:00', '09:00', '10:00', '11:00', '12:00',
-    '13:00', '14:00', '15:00', '16:00',
+    '07:00',
+    '08:00',
+    '09:00',
+    '10:00',
+    '11:00',
+    '12:00',
+    '13:00',
+    '14:00',
+    '15:00',
+    '16:00',
   ];
 
   @override
@@ -188,6 +201,9 @@ class _BookingFormState extends State<BookingForm> {
         StreamBuilder<List<Facility>>(
           stream: FirebaseService.i.facilitiesStream(),
           builder: (c, snap) {
+            if (snap.hasError) {
+              return GalatMuatan(pesan: pesanGalat(snap.error));
+            }
             final list = (snap.data ?? []).where((f) => f.active).toList();
             final valid = list.any((f) => f.id == facilityId);
             return DropdownButtonFormField<String>(
@@ -297,8 +313,7 @@ class _BookingFormState extends State<BookingForm> {
       toast(context, 'Pengajuan booking terkirim');
     } catch (e) {
       if (mounted) {
-        toast(context,
-            e.toString().contains('bentrok') ? 'Jadwal bentrok, pilih jam lain.' : 'Gagal: $e');
+        toast(context, pesanGalat(e));
       }
     } finally {
       if (mounted) setState(() => busy = false);

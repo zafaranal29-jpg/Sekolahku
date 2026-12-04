@@ -19,7 +19,8 @@ class LayananScreen extends StatelessWidget {
         children: [
           GCard(
             padding: const EdgeInsets.all(18),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Container(
                   width: 42,
@@ -57,7 +58,8 @@ class LayananScreen extends StatelessWidget {
           actionCard(
             emoji: '🛠️',
             title: 'Pengaduan fasilitas',
-            sub: 'Laporkan AC, proyektor, kursi, atau ruang kelas yang bermasalah.',
+            sub:
+                'Laporkan AC, proyektor, kursi, atau ruang kelas yang bermasalah.',
             bg: kBlueBg,
             onTap: () => go(c, const PengaduanScreen()),
           ),

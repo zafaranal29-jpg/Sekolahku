@@ -2,6 +2,7 @@
 // preferensi notifikasi, bantuan, dan keluar.
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/role.dart';
@@ -29,6 +30,9 @@ class ProfilScreen extends StatelessWidget {
   Widget _stream(BuildContext c) => StreamBuilder<List<AppUser>>(
         stream: FirebaseService.i.usersStream(),
         builder: (c, snap) {
+          if (snap.hasError) {
+            return GalatMuatan(pesan: pesanGalat(snap.error));
+          }
           AppUser? me;
           for (final u in snap.data ?? const <AppUser>[]) {
             if (u.uid == Session.uid) me = u;
@@ -97,8 +101,10 @@ class _ProfilBody extends StatelessWidget {
               onTap: () => _fotoSheet(c),
               child: const Padding(
                 padding: EdgeInsets.symmetric(vertical: 10),
-                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(Icons.photo_camera_outlined, size: 17, color: Colors.white),
+                child:
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(Icons.photo_camera_outlined,
+                      size: 17, color: Colors.white),
                   SizedBox(width: 8),
                   Text('Ganti foto profil',
                       style: TextStyle(
@@ -153,13 +159,25 @@ class _ProfilBody extends StatelessWidget {
 
       // -------------------------------------------------- preferensi
       const SectionHead('Preferensi'),
-      _NotifPref(user: user, kunci: 'mading', label: 'Mading & pengumuman',
+      _NotifPref(
+          user: user,
+          kunci: 'mading',
+          label: 'Mading & pengumuman',
           sub: 'Info sekolah, posting guru, dan pengumuman kelas'),
-      _NotifPref(user: user, kunci: 'nilai', label: 'Nilai',
+      _NotifPref(
+          user: user,
+          kunci: 'nilai',
+          label: 'Nilai',
           sub: 'Notifikasi saat guru menambahkan nilai baru'),
-      _NotifPref(user: user, kunci: 'absen', label: 'Absensi',
+      _NotifPref(
+          user: user,
+          kunci: 'absen',
+          label: 'Absensi',
           sub: 'Pemberitahuan ketidakhadiran dan rekap kehadiran'),
-      _NotifPref(user: user, kunci: 'pesanan', label: 'Pesanan koperasi',
+      _NotifPref(
+          user: user,
+          kunci: 'pesanan',
+          label: 'Pesanan koperasi',
           sub: 'Status pesanan siap diambil atau dibatalkan'),
 
       // --------------------------------------------- bantuan & info
@@ -219,7 +237,8 @@ class _Avatar extends StatelessWidget {
   final AppUser user;
   final String initial;
   final VoidCallback onTap;
-  const _Avatar({required this.user, required this.initial, required this.onTap});
+  const _Avatar(
+      {required this.user, required this.initial, required this.onTap});
 
   @override
   Widget build(BuildContext c) {
@@ -289,7 +308,8 @@ void _fotoSheet(BuildContext c) => showModalBottomSheet(
           const Text('Foto profil',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          const Text('Foto tampil di beranda, daftar guru, dan komentar mading.',
+          const Text(
+              'Foto tampil di beranda, daftar guru, dan komentar mading.',
               textAlign: TextAlign.center,
               style: TextStyle(color: kMuted, fontSize: 12, height: 1.4)),
           const SizedBox(height: 14),
@@ -303,9 +323,11 @@ void _fotoSheet(BuildContext c) => showModalBottomSheet(
                 await _refreshMe();
                 if (s.mounted) {
                   Navigator.pop(s);
-                  toast(c, url == null
-                      ? 'Foto profil dihapus'
-                      : 'Foto profil diperbarui');
+                  toast(
+                      c,
+                      url == null
+                          ? 'Foto profil dihapus'
+                          : 'Foto profil diperbarui');
                 }
               } catch (e) {
                 if (s.mounted) toast(s, 'Gagal menyimpan foto');
@@ -392,8 +414,8 @@ void _dialogIsian(
                     prefixIcon: Icon(ikon, size: 17, color: kMuted),
                     prefixIconConstraints:
                         const BoxConstraints(minWidth: 38, minHeight: 38),
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 12),
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none),
@@ -493,7 +515,6 @@ void _hpDialog(BuildContext c, AppUser u) {
   );
 }
 
-
 /// Sheet ganti kata sandi: verifikasi sandi lama → sandi baru.
 void _sandiSheet(BuildContext c, AppUser u) {
   final lama = TextEditingController();
@@ -521,8 +542,8 @@ void _sandiSheet(BuildContext c, AppUser u) {
                 style: TextStyle(color: kMuted, fontSize: 12, height: 1.4)),
             const SizedBox(height: 14),
             Field('Kata sandi lama', controller: lama, obscure: true),
-            Field('Kata sandi baru', controller: baru, obscure: true,
-                hint: 'Minimal 6 karakter'),
+            Field('Kata sandi baru',
+                controller: baru, obscure: true, hint: 'Minimal 6 karakter'),
             Field('Ulangi kata sandi baru', controller: ulang, obscure: true),
             Btn(sibuk ? 'Menyimpan…' : 'Simpan sandi baru', () async {
               if (sibuk) return;
@@ -591,6 +612,9 @@ class _AnakTertaut extends StatelessWidget {
   Widget build(BuildContext c) => StreamBuilder<List<ParentLink>>(
         stream: FirebaseService.i.linksForParent(uid),
         builder: (c, snap) {
+          if (snap.hasError) {
+            return GalatMuatan(pesan: pesanGalat(snap.error));
+          }
           if (snap.connectionState == ConnectionState.waiting &&
               !snap.hasData) {
             return const Shimmer(child: SkeletonList(count: 2));
@@ -599,7 +623,8 @@ class _AnakTertaut extends StatelessWidget {
           return Column(children: [
             if (links.isEmpty)
               const EmptyState('🔗', 'Belum ada anak tertaut',
-                  sub: 'Ajukan tautan anak, lalu tunggu persetujuan wali kelas.')
+                  sub:
+                      'Ajukan tautan anak, lalu tunggu persetujuan wali kelas.')
             else
               for (final l in links)
                 Card2(
@@ -618,7 +643,8 @@ class _AnakTertaut extends StatelessWidget {
                           children: [
                             Text(l.studentName,
                                 style: const TextStyle(
-                                    fontWeight: FontWeight.w700, fontSize: 13.5)),
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5)),
                             Text('Kelas ${l.kelas} · NIS ${l.nis}',
                                 style: const TextStyle(
                                     color: kMuted, fontSize: 11.5)),
@@ -667,6 +693,9 @@ void showAjukanTautanSheet(BuildContext c) {
             StreamBuilder<List<SchoolClass>>(
               stream: FirebaseService.i.classesStream(),
               builder: (c2, snap) {
+                if (snap.hasError) {
+                  return GalatMuatan(pesan: pesanGalat(snap.error));
+                }
                 final items = (snap.data ?? [])
                     .map((e) => e.nama)
                     .where((e) => e.isNotEmpty)
@@ -731,7 +760,10 @@ class _NotifPref extends StatefulWidget {
   final AppUser user;
   final String kunci, label, sub;
   const _NotifPref(
-      {required this.user, required this.kunci, required this.label, required this.sub});
+      {required this.user,
+      required this.kunci,
+      required this.label,
+      required this.sub});
 
   @override
   State<_NotifPref> createState() => _NotifPrefState();
@@ -747,8 +779,7 @@ class _NotifPrefState extends State<_NotifPref> {
   /// identitas objek akan menghapus pilihan user dan switch balik sendiri.
   bool? _lokal;
 
-  bool get _aktif =>
-      _lokal ?? (widget.user.notifPrefs[widget.kunci] ?? true);
+  bool get _aktif => _lokal ?? (widget.user.notifPrefs[widget.kunci] ?? true);
 
   @override
   Widget build(BuildContext c) {
@@ -761,17 +792,16 @@ class _NotifPrefState extends State<_NotifPref> {
             fg: aktif ? kPrimary : kMuted),
         const SizedBox(width: 12),
         Expanded(
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(widget.label,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700, fontSize: 13)),
-                const SizedBox(height: 2),
-                Text(widget.sub,
-                    style: const TextStyle(
-                        color: kMuted, fontSize: 11.5, height: 1.35)),
-              ]),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(widget.label,
+                style:
+                    const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            const SizedBox(height: 2),
+            Text(widget.sub,
+                style: const TextStyle(
+                    color: kMuted, fontSize: 11.5, height: 1.35)),
+          ]),
         ),
         Switch(
           value: aktif,
@@ -782,7 +812,11 @@ class _NotifPrefState extends State<_NotifPref> {
               await FirebaseService.i.setNotifPref(widget.kunci, v);
               await _refreshMe();
               if (!c.mounted) return;
-              toast(c, v ? '${widget.label} diaktifkan' : '${widget.label} dimatikan');
+              toast(
+                  c,
+                  v
+                      ? '${widget.label} diaktifkan'
+                      : '${widget.label} dimatikan');
             } catch (e) {
               if (!mounted) return;
               setState(() => _lokal = null); // gagal: balik ke nilai server
@@ -818,8 +852,8 @@ Widget _dialogShell(BuildContext c,
         TextButton(
             onPressed: () => Navigator.pop(c),
             child: Text(aksi ?? 'Tutup',
-                style:
-                    const TextStyle(color: kPrimary, fontWeight: FontWeight.w800))),
+                style: const TextStyle(
+                    color: kPrimary, fontWeight: FontWeight.w800))),
       ],
     );
 
@@ -827,7 +861,8 @@ Widget _poin(String judul, String isi) => Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(judul,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+            style:
+                const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
         const SizedBox(height: 2),
         Text(isi,
             style: const TextStyle(color: kMuted, fontSize: 12, height: 1.5)),
@@ -836,27 +871,26 @@ Widget _poin(String judul, String isi) => Padding(
 
 void _panduanDialog(BuildContext c) => showDialog(
       context: c,
-      builder: (d) => _dialogShell(d,
-          title: 'Panduan & FAQ',
-          body: [
-            _poin('Bagaimana cara melihat nilai?',
-                'Buka tab Akademik, lalu pilih sub-tab Nilai. Wali murid bisa berganti anak lewat dropdown di Beranda.'),
-            _poin('Kenapa akun wali masih menunggu?',
-                'Pendaftaran wali butuh persetujuan wali kelas. Setelah disetujui, tautan anak aktif dan data akademik terbuka.'),
-            _poin('Bagaimana cara memesan di koperasi?',
-                'Pilih produk lewat tombol +, buka keranjang, lalu buat pesanan. Status pesanan ada di tab Pesanan.'),
-            _poin('Lupa kata sandi?',
-                'Di halaman masuk, pilih "Lupa kata sandi?" untuk menerima tautan reset lewat email.'),
-            _poin('Kenapa foto tidak muncul?',
-                'Pastikan koneksi internet stabil. Foto disimpan di penyimpanan awan dan dimuat saat online.'),
-          ]),
+      builder: (d) => _dialogShell(d, title: 'Panduan & FAQ', body: [
+        _poin('Bagaimana cara melihat nilai?',
+            'Buka tab Akademik, lalu pilih sub-tab Nilai. Wali murid bisa berganti anak lewat dropdown di Beranda.'),
+        _poin('Kenapa akun wali masih menunggu?',
+            'Pendaftaran wali butuh persetujuan wali kelas. Setelah disetujui, tautan anak aktif dan data akademik terbuka.'),
+        _poin('Bagaimana cara memesan di koperasi?',
+            'Pilih produk lewat tombol +, buka keranjang, lalu buat pesanan. Status pesanan ada di tab Pesanan.'),
+        _poin('Lupa kata sandi?',
+            'Di halaman masuk, pilih "Lupa kata sandi?" untuk menerima tautan reset lewat email.'),
+        _poin('Kenapa foto tidak muncul?',
+            'Pastikan koneksi internet stabil. Foto disimpan di penyimpanan awan dan dimuat saat online.'),
+      ]),
     );
 
 void _kontakDialog(BuildContext c) => showDialog(
       context: c,
       builder: (d) => _dialogShell(d, title: 'Kontak sekolah', body: [
         _poin('Tata usaha', 'Senin–Jumat, 07.00–15.00 WIB\n0812-0000-0000'),
-        _poin('Wali kelas', 'Bisa dihubungi lewat menu Layanan → Lapor & aspirasi.'),
+        _poin('Wali kelas',
+            'Bisa dihubungi lewat menu Layanan → Lapor & aspirasi.'),
         _poin('Darurat', 'Hubungi petugas keamanan sekolah di gerbang utama.'),
       ]),
     );
@@ -890,7 +924,8 @@ void _keluarDialog(BuildContext c) => showDialog(
           TextButton(
               onPressed: () => Navigator.pop(d),
               child: const Text('Batal',
-                  style: TextStyle(color: kMuted, fontWeight: FontWeight.w700))),
+                  style:
+                      TextStyle(color: kMuted, fontWeight: FontWeight.w700))),
           TextButton(
               onPressed: () async {
                 final nav = Navigator.of(c, rootNavigator: true);
@@ -905,8 +940,7 @@ void _keluarDialog(BuildContext c) => showDialog(
                 });
               },
               child: const Text('Keluar',
-                  style: TextStyle(
-                      color: kRed, fontWeight: FontWeight.w800))),
+                  style: TextStyle(color: kRed, fontWeight: FontWeight.w800))),
         ],
       ),
     );

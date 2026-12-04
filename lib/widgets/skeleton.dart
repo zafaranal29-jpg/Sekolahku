@@ -89,7 +89,8 @@ class SkeletonCircle extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: size,
         height: size,
-        decoration: const BoxDecoration(color: kSkeleton, shape: BoxShape.circle),
+        decoration:
+            const BoxDecoration(color: kSkeleton, shape: BoxShape.circle),
       );
 }
 
@@ -149,7 +150,8 @@ class SkeletonProductGrid extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Expanded(child: SkeletonBox(height: double.infinity, radius: 14)),
+              const Expanded(
+                  child: SkeletonBox(height: double.infinity, radius: 14)),
               const SizedBox(height: 10),
               const SkeletonBox(height: 12, width: 90),
               const SizedBox(height: 6),

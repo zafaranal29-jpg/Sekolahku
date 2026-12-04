@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/role.dart';
@@ -66,7 +67,8 @@ class _NilaiScreenState extends State<NilaiScreen> {
                 AppPage('Nilai', [_StudentGrades(nis: nis, nama: nama)]),
           );
         }
-        return _embeddedWali((nis, nama) => _StudentGrades(nis: nis, nama: nama));
+        return _embeddedWali(
+            (nis, nama) => _StudentGrades(nis: nis, nama: nama));
       }
       final nis = Session.nis;
       if (nis == null || nis.isEmpty) {
@@ -91,8 +93,7 @@ class _NilaiScreenState extends State<NilaiScreen> {
       if (widget.embedded && !inputMode)
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: Btn('Input nilai siswa',
-              () => go(c, const NilaiForm()),
+          child: Btn('Input nilai siswa', () => go(c, const NilaiForm()),
               outlined: true, icon: Icons.add_rounded),
         ),
     ];
@@ -130,14 +131,17 @@ class _StudentGrades extends StatelessWidget {
   Widget build(BuildContext c) => StreamBuilder<List<Grade>>(
         stream: FirebaseService.i.gradesFor(nis),
         builder: (c, snap) {
-          if (!snap.hasData) return const LoadingBox();
+          if (snap.hasError) {
+            return GalatMuatan(pesan: pesanGalat(snap.error));
+          }
+          if (!snap.hasData) return const TundaGalat(child: LoadingBox());
           final grades = snap.data ?? const <Grade>[];
           if (grades.isEmpty) {
             return const EmptyState('📊', 'Belum ada nilai',
                 sub: 'Nilai akan muncul setelah guru menginputnya.');
           }
-          final avg =
-              grades.map((g) => g.nilai).reduce((a, b) => a + b) / grades.length;
+          final avg = grades.map((g) => g.nilai).reduce((a, b) => a + b) /
+              grades.length;
           final byMapel = <String, List<Grade>>{};
           for (final g in grades) {
             byMapel.putIfAbsent(g.mapel, () => []).add(g);
@@ -149,40 +153,42 @@ class _StudentGrades extends StatelessWidget {
                   byMapel[m]!.length /
                   100
           ];
-          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (nama.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text('Nilai $nama',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700, fontSize: 13)),
-              ),
-            Row(children: [
-              statTile(
-                  icon: Icons.insights_rounded,
-                  value: avg.toStringAsFixed(1),
-                  label: 'Rata-rata',
-                  bg: kSoft),
-              statTile(
-                  icon: Icons.fact_check_outlined,
-                  value: '${grades.length}',
-                  label: 'Jumlah nilai',
-                  bg: kGreenBg,
-                  fg: kGreen),
-              statTile(
-                  icon: Icons.menu_book_outlined,
-                  value: '${byMapel.length}',
-                  label: 'Mapel',
-                  bg: kYellowBg,
-                  fg: kAmber),
-            ]),
-            const SizedBox(height: 8),
-            MiniBars('Rata-rata per mapel', mapelAvg,
-                [for (final m in mapelNames) m.split(' ').first],
-                showValue: true),
-            const SizedBox(height: 8),
-            for (final m in mapelNames) _mapelCard(m, byMapel[m]!),
-          ]);
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (nama.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text('Nilai $nama',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 13)),
+                  ),
+                Row(children: [
+                  statTile(
+                      icon: Icons.insights_rounded,
+                      value: avg.toStringAsFixed(1),
+                      label: 'Rata-rata',
+                      bg: kSoft),
+                  statTile(
+                      icon: Icons.fact_check_outlined,
+                      value: '${grades.length}',
+                      label: 'Jumlah nilai',
+                      bg: kGreenBg,
+                      fg: kGreen),
+                  statTile(
+                      icon: Icons.menu_book_outlined,
+                      value: '${byMapel.length}',
+                      label: 'Mapel',
+                      bg: kYellowBg,
+                      fg: kAmber),
+                ]),
+                const SizedBox(height: 8),
+                MiniBars('Rata-rata per mapel', mapelAvg,
+                    [for (final m in mapelNames) m.split(' ').first],
+                    showValue: true),
+                const SizedBox(height: 8),
+                for (final m in mapelNames) _mapelCard(m, byMapel[m]!),
+              ]);
         },
       );
 
@@ -197,21 +203,20 @@ class _StudentGrades extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const IconTile(Icons.menu_book_rounded, size: 36, bg: kSoft, fg: kPrimary),
+          const IconTile(Icons.menu_book_rounded,
+              size: 36, bg: kSoft, fg: kPrimary),
           const SizedBox(width: 10),
           Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(mapel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 13.5)),
-                  Text('${list.length} penilaian',
-                      style:
-                          const TextStyle(color: kMuted, fontSize: 10.5)),
-                ]),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(mapel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5)),
+              Text('${list.length} penilaian',
+                  style: const TextStyle(color: kMuted, fontSize: 10.5)),
+            ]),
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -268,17 +273,20 @@ class _TeacherRecapState extends State<_TeacherRecap> {
   Widget build(BuildContext c) => StreamBuilder<List<Student>>(
         stream: FirebaseService.i.studentsStream(),
         builder: (c, ss) {
+          if (ss.hasError) {
+            return GalatMuatan(pesan: pesanGalat(ss.error));
+          }
           final students = ss.data ?? const <Student>[];
-          final kelasList = students.map((s) => s.kelas).toSet().toList()..sort();
+          final kelasList = students.map((s) => s.kelas).toSet().toList()
+            ..sort();
           final names = {for (final s in students) s.nis: s.name};
-          final activeKelas = widget.kelas ??
-              (Session.isWaliKelas ? Session.waliKelas : null);
+          final activeKelas =
+              widget.kelas ?? (Session.isWaliKelas ? Session.waliKelas : null);
           return Column(children: [
             if (kelasList.isNotEmpty)
               DropdownButtonFormField<String>(
-                initialValue: kelasList.contains(activeKelas)
-                    ? activeKelas
-                    : null,
+                initialValue:
+                    kelasList.contains(activeKelas) ? activeKelas : null,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Filter kelas'),
                 items: [
@@ -291,10 +299,12 @@ class _TeacherRecapState extends State<_TeacherRecap> {
             StreamBuilder<List<Grade>>(
               stream: FirebaseService.i.allGrades(),
               builder: (c, gs) {
+                if (gs.hasError) {
+                  return GalatMuatan(pesan: pesanGalat(gs.error));
+                }
                 if (!gs.hasData) return const LoadingBox();
                 final grades = (gs.data ?? [])
-                    .where((g) =>
-                        activeKelas == null || g.kelas == activeKelas)
+                    .where((g) => activeKelas == null || g.kelas == activeKelas)
                     .toList();
                 if (grades.isEmpty) {
                   return const EmptyState('📊', 'Belum ada nilai diinput',
@@ -322,14 +332,12 @@ class _TeacherRecapState extends State<_TeacherRecap> {
           const IconTile(Icons.person_rounded, size: 42),
           const SizedBox(width: 10),
           Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name,
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  Text('NIS $nis · ${list.length} nilai',
-                      style: const TextStyle(color: kMuted, fontSize: 11)),
-                ]),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text('NIS $nis · ${list.length} nilai',
+                  style: const TextStyle(color: kMuted, fontSize: 11)),
+            ]),
           ),
           Pill(avg.toStringAsFixed(1),
               bg: avg >= 75 ? kGreenBg : kYellowBg,
@@ -366,6 +374,9 @@ class _NilaiFormState extends State<NilaiForm> {
         StreamBuilder<List<Student>>(
           stream: FirebaseService.i.studentsStream(),
           builder: (c, snap) {
+            if (snap.hasError) {
+              return GalatMuatan(pesan: pesanGalat(snap.error));
+            }
             final students = snap.data ?? const <Student>[];
             final kelasList = students.map((s) => s.kelas).toSet().toList()
               ..sort();
@@ -503,7 +514,7 @@ class _NilaiFormState extends State<NilaiForm> {
       Navigator.pop(context);
       toast(context, 'Nilai tersimpan');
     } catch (e) {
-      if (mounted) toast(context, 'Gagal: $e');
+      if (mounted) toast(context, pesanGalat(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }

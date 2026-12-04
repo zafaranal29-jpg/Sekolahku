@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/services/auth_service.dart';
@@ -59,8 +60,8 @@ class _AuthScreenState extends State<AuthScreen> {
     setState(() => busy = true);
     try {
       if (login) {
-        await AuthService.i.login(
-            email: email.text.trim(), password: pass.text);
+        await AuthService.i
+            .login(email: email.text.trim(), password: pass.text);
         if (!mounted) return;
         // Transisi masuk: lapisan logo menutup sebentar, beranda dibuka di
         // belakangnya, lalu lapisannya memudar (lihat logo_reveal.dart).
@@ -122,8 +123,8 @@ class _AuthScreenState extends State<AuthScreen> {
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: kSurface,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(kRCard)),
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(kRCard)),
         title: const Text('Lupa kata sandi',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -244,8 +245,8 @@ class _AuthScreenState extends State<AuthScreen> {
                   onPressed: () => setState(() => login = false),
                   icon: const Icon(Icons.people_outline_rounded, size: 18),
                   label: const Text('Daftar sebagai Wali Murid',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: 13)),
+                      style:
+                          TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                   style: OutlinedButton.styleFrom(
                     backgroundColor: kLavenderBg,
                     foregroundColor: kPrimary,
@@ -356,7 +357,8 @@ class _AuthScreenState extends State<AuthScreen> {
                   text:
                       'Akun wali murid akan diverifikasi oleh Wali Kelas sebelum aktif.'),
               const SizedBox(height: 14),
-              Btn(busy ? 'Mengirim...' : 'Daftar Sekarang', busy ? null : submit,
+              Btn(busy ? 'Mengirim...' : 'Daftar Sekarang',
+                  busy ? null : submit,
                   icon: Icons.arrow_forward_rounded),
               const SizedBox(height: 2),
               TextButton(
@@ -459,6 +461,9 @@ class _KelasPicker extends StatelessWidget {
   Widget build(BuildContext c) => StreamBuilder<List<SchoolClass>>(
         stream: FirebaseService.i.classesStream(),
         builder: (c, snap) {
+          if (snap.hasError) {
+            return GalatMuatan(pesan: pesanGalat(snap.error));
+          }
           final items = (snap.data ?? [])
               .map((e) => e.nama)
               .where((e) => e.isNotEmpty)
@@ -468,31 +473,28 @@ class _KelasPicker extends StatelessWidget {
           final current = items.contains(value) ? value : null;
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('KELAS ANAK', style: kMicro),
-                  const SizedBox(height: 6),
-                  DropdownButtonFormField<String>(
-                    initialValue: current,
-                    isExpanded: true,
-                    style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
-                        color: kInk),
-                    decoration: const InputDecoration(
-                      hintText: 'Pilih kelas',
-                      isDense: true,
-                      contentPadding:
-                          EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-                    ),
-                    items: [
-                      for (final k in items)
-                        DropdownMenuItem(value: k, child: Text(k)),
-                    ],
-                    onChanged: onChanged,
-                  ),
-                ]),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('KELAS ANAK', style: kMicro),
+              const SizedBox(height: 6),
+              DropdownButtonFormField<String>(
+                initialValue: current,
+                isExpanded: true,
+                style: const TextStyle(
+                    fontSize: 13.5, fontWeight: FontWeight.w500, color: kInk),
+                decoration: const InputDecoration(
+                  hintText: 'Pilih kelas',
+                  isDense: true,
+                  contentPadding:
+                      EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+                ),
+                items: [
+                  for (final k in items)
+                    DropdownMenuItem(value: k, child: Text(k)),
+                ],
+                onChanged: onChanged,
+              ),
+            ]),
           );
         },
       );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/layanan.dart';
 import 'package:sekolahku/models/session.dart';
@@ -32,17 +33,21 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
           StreamBuilder<List<LfItem>>(
             stream: FirebaseService.i.lfItemsStream(),
             builder: (c, snap) {
+              if (snap.hasError) {
+                return GalatMuatan(pesan: pesanGalat(snap.error));
+              }
               if (!snap.hasData) {
-  return const Shimmer(child: SkeletonList(count: 4));
-}
+                return const TundaGalat(
+                    child: Shimmer(child: SkeletonList(count: 4)));
+              }
               final list = (snap.data ?? []).where((i) {
                 if (filter == 'Semua') return i.status != 'Selesai';
                 if (filter == 'Selesai') return i.status == 'Selesai';
                 return i.kind == filter && i.status != 'Selesai';
               }).toList();
               if (list.isEmpty) {
-                return const _Empty(Icons.backpack_outlined,
-                    'Belum ada laporan barang',
+                return const _Empty(
+                    Icons.backpack_outlined, 'Belum ada laporan barang',
                     sub: 'Barang hilang atau ditemukan akan tampil di sini.');
               }
               return Column(children: [
@@ -119,7 +124,8 @@ class LfDetail extends StatelessWidget {
           ]),
           if (item.desc.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Text(item.desc, style: const TextStyle(fontSize: 12.5, height: 1.5)),
+            Text(item.desc,
+                style: const TextStyle(fontSize: 12.5, height: 1.5)),
           ],
           const SizedBox(height: 10),
           _meta(Icons.person_outline_rounded,
@@ -145,9 +151,13 @@ class LfDetail extends StatelessWidget {
       StreamBuilder<List<LfClaim>>(
         stream: FirebaseService.i.lfClaimsStream(),
         builder: (c, snap) {
+          if (snap.hasError) {
+            return GalatMuatan(pesan: pesanGalat(snap.error));
+          }
           if (!snap.hasData) {
-  return const Shimmer(child: SkeletonList(count: 4));
-}
+            return const TundaGalat(
+                child: Shimmer(child: SkeletonList(count: 4)));
+          }
           final list =
               (snap.data ?? []).where((x) => x.itemId == item.id).toList();
           if (list.isEmpty) {
@@ -162,8 +172,8 @@ class LfDetail extends StatelessWidget {
                       Row(children: [
                         Expanded(
                           child: Text(x.by,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w700)),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700)),
                         ),
                         Pill.status(x.status),
                       ]),
@@ -175,14 +185,16 @@ class LfDetail extends StatelessWidget {
                       if (canConfirm && x.status == 'Menunggu')
                         Row(children: [
                           _chip('Setujui', kGreen, () async {
-                            await FirebaseService.i.decideLfClaim(
-                                claim: x, approve: true);
+                            await FirebaseService.i
+                                .decideLfClaim(claim: x, approve: true);
                             if (c.mounted) Navigator.pop(c);
                           }),
                           const SizedBox(width: 8),
-                          _chip('Tolak', kRed,
-                              () => FirebaseService.i.decideLfClaim(
-                                  claim: x, approve: false)),
+                          _chip(
+                              'Tolak',
+                              kRed,
+                              () => FirebaseService.i
+                                  .decideLfClaim(claim: x, approve: false)),
                         ]),
                     ]),
               ),
@@ -245,7 +257,8 @@ class _LfFormState extends State<LfForm> {
   Widget build(BuildContext c) => AppPage('Lapor barang', [
         Chips(const ['Hilang', 'Ditemukan'], kind == 'Hilang' ? 0 : 1,
             (i) => setState(() => kind = i == 0 ? 'Hilang' : 'Ditemukan')),
-        Field('Nama barang', controller: name, icon: Icons.inventory_2_outlined),
+        Field('Nama barang',
+            controller: name, icon: Icons.inventory_2_outlined),
         Field('Ciri-ciri / keterangan',
             controller: desc, maxLines: 3, icon: Icons.notes_rounded),
         Field('Lokasi', controller: where, icon: Icons.place_outlined),
@@ -313,7 +326,7 @@ class _LfFormState extends State<LfForm> {
       Navigator.pop(context);
       toast(context, 'Laporan tersimpan');
     } catch (e) {
-      if (mounted) toast(context, 'Gagal: $e');
+      if (mounted) toast(context, pesanGalat(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -335,7 +348,8 @@ Widget _thumb(LfItem i, double size) {
   final foto = (i.imageUrl ?? '').trim();
   if (foto.isEmpty) {
     return IconTile(icon,
-        size: size, bg: hilang ? kYellowBg : kGreenBg,
+        size: size,
+        bg: hilang ? kYellowBg : kGreenBg,
         fg: hilang ? kAmber : kGreen);
   }
   return FotoBox(i.imageUrl,
@@ -347,7 +361,8 @@ Widget _meta(IconData icon, String text) => Row(children: [
       Icon(icon, size: 13, color: kMuted),
       const SizedBox(width: 6),
       Expanded(
-          child: Text(text, style: const TextStyle(color: kMuted, fontSize: 11))),
+          child:
+              Text(text, style: const TextStyle(color: kMuted, fontSize: 11))),
     ]);
 
 /// Chip aksi kecil untuk klaim (Setujui / Tolak).
@@ -358,7 +373,8 @@ Widget _chip(String label, Color fg, VoidCallback onTap) => ChoiceChip(
       backgroundColor: kSurface,
       selectedColor: kPrimary,
       side: const BorderSide(color: kLine),
-      labelStyle: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 11.5),
+      labelStyle:
+          TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 11.5),
       shape: const StadiumBorder(),
       onSelected: (_) => onTap(),
     );

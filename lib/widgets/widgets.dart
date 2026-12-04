@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:sekolahku/widgets/skeleton.dart';
 
 import 'package:flutter/material.dart' hide Page;
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/widgets/animations.dart';
 
@@ -10,7 +12,11 @@ class GCard extends StatelessWidget {
   final Widget child;
   final EdgeInsets padding;
   final VoidCallback? onTap;
-  const GCard({super.key, required this.child, this.padding = const EdgeInsets.all(18), this.onTap});
+  const GCard(
+      {super.key,
+      required this.child,
+      this.padding = const EdgeInsets.all(18),
+      this.onTap});
   @override
   Widget build(BuildContext c) => Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -41,8 +47,13 @@ class Card2 extends StatelessWidget {
   final Color color;
   final VoidCallback? onTap;
   final Color? border;
-  const Card2({super.key, required this.child, this.padding = const EdgeInsets.all(16),
-    this.color = kSurface, this.onTap, this.border});
+  const Card2(
+      {super.key,
+      required this.child,
+      this.padding = const EdgeInsets.all(16),
+      this.color = kSurface,
+      this.onTap,
+      this.border});
   @override
   Widget build(BuildContext c) => Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -50,7 +61,8 @@ class Card2 extends StatelessWidget {
           color: color,
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(kRCard),
-              side: BorderSide(color: border ?? kLine, width: border == null ? 1 : 1.6)),
+              side: BorderSide(
+                  color: border ?? kLine, width: border == null ? 1 : 1.6)),
           child: InkWell(
               borderRadius: BorderRadius.circular(kRCard),
               onTap: onTap,
@@ -172,13 +184,28 @@ class Pill extends StatelessWidget {
   const Pill(this.t, {super.key, this.bg = kSoft, this.fg = kPrimary});
   factory Pill.status(String s) {
     final (bg, fg) = switch (s) {
-      'Selesai' || 'Disetujui' || 'Terbit' || 'Aktif' || 'Hadir' || 'Dikonfirmasi' ||
-      'Siap Diambil' || 'Diverifikasi' || 'Ditemukan' =>
+      'Selesai' ||
+      'Disetujui' ||
+      'Terbit' ||
+      'Aktif' ||
+      'Hadir' ||
+      'Dikonfirmasi' ||
+      'Siap Diambil' ||
+      'Diverifikasi' ||
+      'Ditemukan' =>
         (kGreenBg, kGreen),
       'Ditolak' || 'Dibatalkan' || 'Alpa' || 'Penuh' => (kRedBg, kRed),
-      'Diterima' || 'Diklaim' || 'Diproses' || 'Ditanggapi' || 'Sakit' || 'Izin' =>
+      'Diterima' ||
+      'Diklaim' ||
+      'Diproses' ||
+      'Ditanggapi' ||
+      'Sakit' ||
+      'Izin' =>
         (kBlueBg, Color(0xFF2563EB)),
-      'Menunggu' || 'Menunggu Verifikasi' || 'Menunggu Persetujuan' || 'Terkirim' ||
+      'Menunggu' ||
+      'Menunggu Verifikasi' ||
+      'Menunggu Persetujuan' ||
+      'Terkirim' ||
       'Draf' =>
         (kYellowBg, kAmber),
       _ => (kSoft, kPrimary),
@@ -188,9 +215,11 @@ class Pill extends StatelessWidget {
   @override
   Widget build(BuildContext c) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(kRPill)),
+      decoration:
+          BoxDecoration(color: bg, borderRadius: BorderRadius.circular(kRPill)),
       child: Text(t,
-          style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w700)));
+          style: TextStyle(
+              color: fg, fontSize: 11.5, fontWeight: FontWeight.w700)));
 }
 
 class Btn extends StatelessWidget {
@@ -217,7 +246,8 @@ class Btn extends StatelessWidget {
         child: TekanSkala(
             enabled: onTap != null,
             child: SizedBox(
-                width: double.infinity, height: 52,
+                width: double.infinity,
+                height: 52,
                 child: outlined
                     ? OutlinedButton(
                         style: OutlinedButton.styleFrom(
@@ -319,8 +349,7 @@ class Field extends StatelessWidget {
             maxLines: maxLines,
             onChanged: onChanged,
             keyboardType: keyboardType,
-            style:
-                const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
             decoration: InputDecoration(
                 hintText: hint,
                 fillColor: kField,
@@ -345,7 +374,8 @@ class H extends StatelessWidget {
         Text(t,
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         if (more != null)
-          GestureDetector(onTap: onMore,
+          GestureDetector(
+              onTap: onMore,
               child: Text(more!,
                   style: const TextStyle(
                       color: kAccent,
@@ -362,24 +392,32 @@ class Chips extends StatelessWidget {
   @override
   Widget build(BuildContext c) => SizedBox(
       height: 46,
-      child: ListView(scrollDirection: Axis.horizontal, children: [
-        for (var i = 0; i < items.length; i++)
-          Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                  label: Text(items[i]),
-                  selected: i == selected,
-                  showCheckmark: false,
-                  backgroundColor: kSurface,
-                  selectedColor: kPrimary,
-                  side: const BorderSide(color: kLine),
-                  labelStyle: TextStyle(
-                      color: i == selected ? Colors.white : kMuted,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12),
-                  shape: const StadiumBorder(),
-                  onSelected: (_) => onSelect(i)))
-      ]));
+      // Fade di tepi kanan: chip yang terpotong jadi terbaca sebagai
+      // "masih bisa digeser", bukan sebagai layout yang rusak.
+      child: ShaderMask(
+          shaderCallback: (r) => const LinearGradient(
+                colors: [Colors.black, Colors.black, Colors.transparent],
+                stops: [0, .92, 1],
+              ).createShader(r),
+          blendMode: BlendMode.dstIn,
+          child: ListView(scrollDirection: Axis.horizontal, children: [
+            for (var i = 0; i < items.length; i++)
+              Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                      label: Text(items[i]),
+                      selected: i == selected,
+                      showCheckmark: false,
+                      backgroundColor: kSurface,
+                      selectedColor: kPrimary,
+                      side: const BorderSide(color: kLine),
+                      labelStyle: TextStyle(
+                          color: i == selected ? Colors.white : kMuted,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12),
+                      shape: const StadiumBorder(),
+                      onSelected: (_) => onSelect(i)))
+          ])));
 }
 
 class AppPage extends StatelessWidget {
@@ -423,11 +461,13 @@ class AppPage extends StatelessWidget {
                             child: InkWell(
                                 borderRadius: BorderRadius.circular(14),
                                 onTap: () => Navigator.maybePop(c),
-                                child: const SizedBox(
-                                    width: 40,
-                                    height: 40,
-                                    child: Icon(Icons.arrow_back_rounded,
-                                        size: 20))))),
+                                child: const Tooltip(
+                                    message: 'Kembali',
+                                    child: SizedBox(
+                                        width: 40,
+                                        height: 40,
+                                        child: Icon(Icons.arrow_back_rounded,
+                                            size: 20)))))),
                   if (action != null)
                     Align(alignment: Alignment.centerRight, child: action),
                 ]))),
@@ -437,8 +477,7 @@ class AppPage extends StatelessWidget {
                 children: children)),
         if (bottom != null)
           Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-              child: bottom),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), child: bottom),
       ])));
 }
 
@@ -475,11 +514,16 @@ class Timeline extends StatelessWidget {
             ]),
             const SizedBox(width: 12),
             Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(steps[i].$1,
-                  style: TextStyle(fontWeight: FontWeight.w700, color: steps[i].$3 ? kInk : kMuted)),
-              Text(steps[i].$2, style: const TextStyle(color: kMuted, fontSize: 12)),
-            ])),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text(steps[i].$1,
+                      style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: steps[i].$3 ? kInk : kMuted)),
+                  Text(steps[i].$2,
+                      style: const TextStyle(color: kMuted, fontSize: 12)),
+                ])),
           ])
       ]);
 }
@@ -489,7 +533,8 @@ class QrBox extends StatelessWidget {
   final int seed;
   const QrBox(this.seed, {super.key});
   @override
-  Widget build(BuildContext c) => CustomPaint(size: const Size(200, 200), painter: _QrPainter(seed));
+  Widget build(BuildContext c) =>
+      CustomPaint(size: const Size(200, 200), painter: _QrPainter(seed));
 }
 
 class _QrPainter extends CustomPainter {
@@ -503,18 +548,28 @@ class _QrPainter extends CustomPainter {
     final white = Paint()..color = Colors.white;
     final rnd = Random(seed);
     bool finder(int r, int col) =>
-        (r < 7 && col < 7) || (r < 7 && col >= n - 7) || (r >= n - 7 && col < 7);
+        (r < 7 && col < 7) ||
+        (r < 7 && col >= n - 7) ||
+        (r >= n - 7 && col < 7);
     for (var r = 0; r < n; r++) {
       for (var col = 0; col < n; col++) {
         if (!finder(r, col) && rnd.nextBool()) {
-          canvas.drawRect(Rect.fromLTWH(col * cell, r * cell, cell, cell), dark);
+          canvas.drawRect(
+              Rect.fromLTWH(col * cell, r * cell, cell, cell), dark);
         }
       }
     }
-    for (final o in [const Offset(0, 0), Offset((n - 7) * cell, 0), Offset(0, (n - 7) * cell)]) {
+    for (final o in [
+      const Offset(0, 0),
+      Offset((n - 7) * cell, 0),
+      Offset(0, (n - 7) * cell)
+    ]) {
       canvas.drawRect(Rect.fromLTWH(o.dx, o.dy, 7 * cell, 7 * cell), dark);
-      canvas.drawRect(Rect.fromLTWH(o.dx + cell, o.dy + cell, 5 * cell, 5 * cell), white);
-      canvas.drawRect(Rect.fromLTWH(o.dx + 2 * cell, o.dy + 2 * cell, 3 * cell, 3 * cell), dark);
+      canvas.drawRect(
+          Rect.fromLTWH(o.dx + cell, o.dy + cell, 5 * cell, 5 * cell), white);
+      canvas.drawRect(
+          Rect.fromLTWH(o.dx + 2 * cell, o.dy + 2 * cell, 3 * cell, 3 * cell),
+          dark);
     }
   }
 
@@ -523,20 +578,25 @@ class _QrPainter extends CustomPainter {
 }
 
 /// Baris kartu: emoji + judul + subjudul + trailing (dipakai banyak layar).
-Widget infoRow(String e, Color bg, String title, String sub, {Widget? trailing, VoidCallback? onTap}) => Card2(
-    onTap: onTap,
-    child: Row(children: [
-      Emoji(e, bg: bg),
-      const SizedBox(width: 12),
-      Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-        const SizedBox(height: 2),
-        Text(sub, style: const TextStyle(color: kMuted, fontSize: 12)),
-      ])),
-      if (trailing != null) trailing,
-    ]));
+Widget infoRow(String e, Color bg, String title, String sub,
+        {Widget? trailing, VoidCallback? onTap}) =>
+    Card2(
+        onTap: onTap,
+        child: Row(children: [
+          Emoji(e, bg: bg),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(title,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 14)),
+                const SizedBox(height: 2),
+                Text(sub, style: const TextStyle(color: kMuted, fontSize: 12)),
+              ])),
+          if (trailing != null) trailing,
+        ]));
 
 class MiniBars extends StatelessWidget {
   final String title;
@@ -559,20 +619,27 @@ class MiniBars extends StatelessWidget {
             child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               for (var i = 0; i < v.length; i++)
                 Expanded(
-                    child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                  if (showValue)
-                    Text('${(v[i] * 100).round()}',
-                        style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: kPrimary)),
-                  Container(
-                      height: v[i] <= 0 ? 6 : 85 * v[i],
-                      margin: const EdgeInsets.symmetric(horizontal: 5),
-                      decoration: BoxDecoration(color: v[i] <= 0 ? kSoft : kPrimary.withValues(alpha: .4 + .6 * v[i]), borderRadius: BorderRadius.circular(8))),
-                  const SizedBox(height: 4),
-                  Text(l[i], style: const TextStyle(fontSize: 10, color: kMuted)),
-                ]))
+                    child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                      if (showValue)
+                        Text('${(v[i] * 100).round()}',
+                            style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: kPrimary)),
+                      Container(
+                          height: v[i] <= 0 ? 6 : 85 * v[i],
+                          margin: const EdgeInsets.symmetric(horizontal: 5),
+                          decoration: BoxDecoration(
+                              color: v[i] <= 0
+                                  ? kSoft
+                                  : kPrimary.withValues(alpha: .4 + .6 * v[i]),
+                              borderRadius: BorderRadius.circular(8))),
+                      const SizedBox(height: 4),
+                      Text(l[i],
+                          style: const TextStyle(fontSize: 10, color: kMuted)),
+                    ]))
             ])),
       ]));
 }
@@ -587,7 +654,8 @@ Widget statBox(String n, String label, Color bg) => Expanded(
             border: Border.all(color: kLine)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(n,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              style:
+                  const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
           const SizedBox(height: 2),
           Text(label, style: const TextStyle(color: kMuted, fontSize: 11.5)),
         ])));
@@ -623,7 +691,8 @@ class EmptyState extends StatelessWidget {
             index: 1,
             child: Text(title,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                style:
+                    const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
           ),
           if (sub != null) ...[
             const SizedBox(height: 4),
@@ -636,6 +705,103 @@ class EmptyState extends StatelessWidget {
           ],
         ]));
   }
+}
+
+/// Skeleton yang tidak dibiarkan berputar selamanya.
+///
+/// Stream Firestore yang tidak bisa dihubungi tidak melempar error — ia
+/// diam saja, sehingga `Snapshot.hasError` tidak pernah terisi dan pengguna
+/// melihat tulang-tulang kartu selamanya. [TundaGalat] membungkus tampilan
+/// loading: kalau setelah [batas] data belum juga datang, yang tampil adalah
+/// pesan gagal + tombol coba lagi (yang membangun ulang aplikasi sehingga
+/// langganan Firestore disegarkan).
+class TundaGalat extends StatefulWidget {
+  final Widget child;
+  final String pesan;
+  final Duration batas;
+  const TundaGalat({
+    super.key,
+    required this.child,
+    this.pesan = 'Data gagal dimuat',
+    this.batas = const Duration(seconds: 8),
+  });
+
+  @override
+  State<TundaGalat> createState() => _TundaGalatState();
+}
+
+class _TundaGalatState extends State<TundaGalat> {
+  bool _telat = false;
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer(widget.batas, () {
+      if (mounted) setState(() => _telat = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) => _telat
+      ? GalatMuatan(pesan: widget.pesan, onRetry: AplikasiUlang.mulai)
+      : widget.child;
+}
+
+/// Tampilan seragam saat data gagal dimuat.
+///
+/// Dulu stream yang gagal (izin ditolak, jaringan putus) membiarkan skeleton
+/// berputar selamanya — pengguna tidak tahu aplikasinya gagal, bukan lambat.
+class GalatMuatan extends StatelessWidget {
+  final String pesan;
+  final VoidCallback? onRetry;
+  const GalatMuatan({super.key, required this.pesan, this.onRetry});
+
+  @override
+  Widget build(BuildContext c) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 26, horizontal: 16),
+        child: Column(children: [
+          Container(
+              width: 62,
+              height: 62,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: kRedBg, borderRadius: BorderRadius.circular(20)),
+              child:
+                  const Icon(Icons.cloud_off_rounded, size: 26, color: kRed)),
+          const SizedBox(height: 12),
+          Text(pesan,
+              textAlign: TextAlign.center,
+              style:
+                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+          const SizedBox(height: 4),
+          const Text('Periksa koneksi internet Anda, lalu coba lagi.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: kMuted, fontSize: 12)),
+          if (onRetry != null) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 40,
+              child: OutlinedButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('Coba lagi',
+                    style:
+                        TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                style: OutlinedButton.styleFrom(
+                    shape: const StadiumBorder(),
+                    side: const BorderSide(color: kLine)),
+              ),
+            ),
+          ],
+        ]),
+      );
 }
 
 /// Loader generik: skeleton yang mengikuti bentuk kartu, bukan spinner.
@@ -661,10 +827,12 @@ Widget kv(String k, String v) => Padding(
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(
             width: 120,
-            child: Text(k, style: const TextStyle(color: kMuted, fontSize: 12))),
+            child:
+                Text(k, style: const TextStyle(color: kMuted, fontSize: 12))),
         Expanded(
             child: Text(v,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+                style: const TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.w600))),
       ]),
     );
 
@@ -683,9 +851,11 @@ Widget actionCard({
         Emoji(emoji, bg: bg),
         const SizedBox(width: 12),
         Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+              style:
+                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
           const SizedBox(height: 2),
           Text(sub,
               maxLines: 2,
@@ -820,7 +990,8 @@ class _ProgressRingState extends State<ProgressRing>
           builder: (c2, _) => CustomPaint(
               size: Size.square(size),
               painter: _RingPainter(
-                  (widget.value.clamp(0.0, 1.0) * _busur.value), widget.color,
+                  (widget.value.clamp(0.0, 1.0) * _busur.value),
+                  widget.color,
                   widget.track)),
         ),
         Column(mainAxisSize: MainAxisSize.min, children: [
@@ -863,8 +1034,8 @@ class _RingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size s) {
     const stroke = 6.0;
-    final rect = Rect.fromLTWH(stroke / 2, stroke / 2, s.width - stroke,
-        s.height - stroke);
+    final rect = Rect.fromLTWH(
+        stroke / 2, stroke / 2, s.width - stroke, s.height - stroke);
     final bg = Paint()
       ..color = track
       ..style = PaintingStyle.stroke
@@ -889,8 +1060,18 @@ class DateBadge extends StatelessWidget {
   const DateBadge(this.date, {super.key, this.bg = kSoft, this.fg = kPrimary});
 
   static const _bulan = [
-    'JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN',
-    'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'
+    'JAN',
+    'FEB',
+    'MAR',
+    'APR',
+    'MEI',
+    'JUN',
+    'JUL',
+    'AGU',
+    'SEP',
+    'OKT',
+    'NOV',
+    'DES'
   ];
 
   @override
@@ -898,8 +1079,8 @@ class DateBadge extends StatelessWidget {
         width: 46,
         height: 52,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-            color: bg, borderRadius: BorderRadius.circular(14)),
+        decoration:
+            BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           Text('${date.day}',
               style: TextStyle(
@@ -933,15 +1114,18 @@ Widget tileCard({
         IconTile(icon, size: 44, bg: bg, fg: fg),
         const SizedBox(width: 12),
         Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+              style:
+                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
           if (sub != null) ...[
             const SizedBox(height: 2),
             Text(sub,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: kMuted, fontSize: 11.5, height: 1.35)),
+                style: const TextStyle(
+                    color: kMuted, fontSize: 11.5, height: 1.35)),
           ],
         ])),
         trailing ??
@@ -957,7 +1141,8 @@ Widget statTile({
   Color bg = kSoft,
   Color fg = kPrimary,
 }) {
-  const gaya = TextStyle(fontSize: 19, height: 1.1, fontWeight: FontWeight.w800);
+  const gaya =
+      TextStyle(fontSize: 19, height: 1.1, fontWeight: FontWeight.w800);
   final angka = _angkaDariLabel(value);
   return Expanded(
       child: Container(
@@ -967,7 +1152,8 @@ Widget statTile({
               color: kSurface,
               borderRadius: BorderRadius.circular(kRCard),
               border: Border.all(color: kLine)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Container(
                 width: 26,
                 height: 26,
@@ -1000,9 +1186,11 @@ class SectionHead extends StatelessWidget {
   @override
   Widget build(BuildContext c) => Padding(
         padding: const EdgeInsets.only(top: 12, bottom: 8),
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        child:
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Text(title,
-              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
+              style:
+                  const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
           if (action != null)
             GestureDetector(
                 onTap: onAction,

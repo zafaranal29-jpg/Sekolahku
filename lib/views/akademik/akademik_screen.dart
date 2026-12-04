@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 
 import 'package:sekolahku/models/academic.dart';
@@ -104,30 +105,29 @@ class _HeaderCard extends StatelessWidget {
           const IconTile(Icons.school_rounded, size: 46),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('RINGKASAN AKADEMIK', style: kMicro),
-                  const SizedBox(height: 3),
-                  Row(children: [
-                    Flexible(
-                      child: Text(nama,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.w800)),
-                    ),
-                    if (Session.isWali) ...[
-                      const SizedBox(width: 6),
-                      _GantiAnak(current: nis),
-                    ],
-                  ]),
-                  const SizedBox(height: 2),
-                  Text(_sub,
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('RINGKASAN AKADEMIK', style: kMicro),
+              const SizedBox(height: 3),
+              Row(children: [
+                Flexible(
+                  child: Text(nama,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: kMuted, fontSize: 11.5)),
-                ]),
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w800)),
+                ),
+                if (Session.isWali) ...[
+                  const SizedBox(width: 6),
+                  _GantiAnak(current: nis),
+                ],
+              ]),
+              const SizedBox(height: 2),
+              Text(_sub,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: kMuted, fontSize: 11.5)),
+            ]),
           ),
         ]),
       );
@@ -164,23 +164,20 @@ class _TabSwitch extends StatelessWidget {
                     border: Border.all(
                         color: selected == i ? kPrimary : kLine, width: 1.2),
                   ),
-                  child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(_items[i].$1,
-                            size: 16,
-                            color: selected == i ? Colors.white : kMuted),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(_items[i].$2,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: selected == i ? Colors.white : kMuted)),
-                        ),
-                      ]),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(_items[i].$1,
+                        size: 16, color: selected == i ? Colors.white : kMuted),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(_items[i].$2,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: selected == i ? Colors.white : kMuted)),
+                    ),
+                  ]),
                 ),
               ),
             ),
@@ -198,6 +195,9 @@ class _GantiAnak extends StatelessWidget {
   Widget build(BuildContext c) => StreamBuilder<List<ParentLink>>(
         stream: FirebaseService.i.linksForParent(Session.uid ?? ''),
         builder: (c, snap) {
+          if (snap.hasError) {
+            return GalatMuatan(pesan: pesanGalat(snap.error));
+          }
           final anak = (snap.data ?? []).where((l) => l.approved).toList();
           if (anak.length < 2) return const SizedBox.shrink();
           return PopupMenuButton<String>(

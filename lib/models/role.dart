@@ -73,7 +73,13 @@ const statusAbsenList = ['Hadir', 'Sakit', 'Izin', 'Alpa'];
 
 const jenisAgendaList = ['Akademik', 'Ujian', 'Event Sekolah'];
 
-const kategoriMadingList = ['Pengumuman', 'Akademik', 'Kegiatan', 'Prestasi', 'Umum'];
+const kategoriMadingList = [
+  'Pengumuman',
+  'Akademik',
+  'Kegiatan',
+  'Prestasi',
+  'Umum'
+];
 
 /// Jenis jabatan organisasi (PRD F15).
 const organisasiList = [
@@ -103,7 +109,8 @@ const hariSingkat = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 
 // ===================== Format tanggal =====================
 
-String fmtDate(DateTime d) => '${d.day} ${bulan[d.month - 1].substring(0, 3)} ${d.year}';
+String fmtDate(DateTime d) =>
+    '${d.day} ${bulan[d.month - 1].substring(0, 3)} ${d.year}';
 
 String fmtDateFull(DateTime d) => '${d.day} ${bulan[d.month - 1]} ${d.year}';
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/content.dart';
@@ -500,6 +501,9 @@ class _SiswaHome extends StatelessWidget {
           StreamBuilder<List<Attendance>>(
             stream: FirebaseService.i.attendanceFor(nis),
             builder: (c, as) {
+              if (as.hasError) {
+                return GalatMuatan(pesan: pesanGalat(as.error));
+              }
               final att = as.data ?? const <Attendance>[];
               final hadir = att.where((a) => a.status == 'Hadir').length;
               final pct = att.isEmpty ? 0 : (hadir * 100 / att.length).round();
@@ -576,6 +580,9 @@ class _WaliHomeState extends State<_WaliHome> {
         StreamBuilder<List<ParentLink>>(
           stream: FirebaseService.i.linksForParent(Session.uid ?? ''),
           builder: (c, snap) {
+            if (snap.hasError) {
+              return GalatMuatan(pesan: pesanGalat(snap.error));
+            }
             final approved =
                 (snap.data ?? []).where((l) => l.approved).toList();
             final pending =
@@ -699,17 +706,26 @@ class _AdminHome extends StatelessWidget {
         StreamBuilder<List<AppUser>>(
           stream: FirebaseService.i.usersStream(),
           builder: (c, us) {
+            if (us.hasError) {
+              return GalatMuatan(pesan: pesanGalat(us.error));
+            }
             final users = us.data ?? const <AppUser>[];
             final inactive = users.where((u) => !u.active).length;
             return StreamBuilder<List<ParentLink>>(
               stream: FirebaseService.i.linksStream(),
               builder: (c, ls) {
+                if (ls.hasError) {
+                  return GalatMuatan(pesan: pesanGalat(ls.error));
+                }
                 final links = ls.data ?? const <ParentLink>[];
                 final pendingLinks =
                     links.where((l) => l.status == 'Menunggu').length;
                 return StreamBuilder<List<Mading>>(
                   stream: FirebaseService.i.madingsStream(),
                   builder: (c, ms) {
+                    if (ms.hasError) {
+                      return GalatMuatan(pesan: pesanGalat(ms.error));
+                    }
                     final pendingMading = (ms.data ?? [])
                         .where((m) => m.status == 'Menunggu')
                         .length;
@@ -760,6 +776,9 @@ class _AdminHome extends StatelessWidget {
         StreamBuilder<List<ApprovalLog>>(
           stream: FirebaseService.i.logsStream(),
           builder: (c, snap) {
+            if (snap.hasError) {
+              return GalatMuatan(pesan: pesanGalat(snap.error));
+            }
             final logs = (snap.data ?? []).take(4).toList();
             if (logs.isEmpty) {
               return const EmptyState('🧾', 'Belum ada aktivitas persetujuan');
@@ -806,6 +825,9 @@ class _KoperasiHome extends StatelessWidget {
         StreamBuilder<List<Order>>(
           stream: FirebaseService.i.ordersStream(),
           builder: (c, os) {
+            if (os.hasError) {
+              return GalatMuatan(pesan: pesanGalat(os.error));
+            }
             final orders = os.data ?? const <Order>[];
             final baru =
                 orders.where((o) => o.status == 'Menunggu Verifikasi').length;
@@ -813,6 +835,9 @@ class _KoperasiHome extends StatelessWidget {
             return StreamBuilder<List<Product>>(
               stream: FirebaseService.i.productsStream(),
               builder: (c, ps) {
+                if (ps.hasError) {
+                  return GalatMuatan(pesan: pesanGalat(ps.error));
+                }
                 final produk = ps.data ?? const <Product>[];
                 final habis = produk.where((p) => p.habis).length;
                 return Row(children: [
@@ -1081,9 +1106,13 @@ class _AgendaPreview extends StatelessWidget {
   Widget build(BuildContext c) => StreamBuilder<List<AgendaEvent>>(
         stream: FirebaseService.i.agendasStream(),
         builder: (c, snap) {
+          if (snap.hasError) {
+            return GalatMuatan(pesan: pesanGalat(snap.error));
+          }
           if (!snap.hasData) {
-            return const Shimmer(
-                child: SkeletonList(count: 3, hasLeading: false));
+            return const TundaGalat(
+                child:
+                    Shimmer(child: SkeletonList(count: 3, hasLeading: false)));
           }
           final now = DateTime.now();
           final list = (snap.data ?? [])
@@ -1132,8 +1161,12 @@ class _MadingPreview extends StatelessWidget {
   Widget build(BuildContext c) => StreamBuilder<List<Mading>>(
         stream: FirebaseService.i.madingsStream(),
         builder: (c, snap) {
+          if (snap.hasError) {
+            return GalatMuatan(pesan: pesanGalat(snap.error));
+          }
           if (!snap.hasData) {
-            return const Shimmer(child: SkeletonList(count: 4));
+            return const TundaGalat(
+                child: Shimmer(child: SkeletonList(count: 4)));
           }
           final list = (snap.data ?? [])
               .where((m) => Session.user != null && m.visibleTo(Session.user!))

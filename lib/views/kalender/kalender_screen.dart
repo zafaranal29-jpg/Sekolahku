@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/content.dart';
 import 'package:sekolahku/models/role.dart';
@@ -49,9 +50,10 @@ class _KalenderScreenState extends State<KalenderScreen> {
             child: Column(children: [
               Row(children: [
                 IconButton(
+                  tooltip: 'Bulan sebelumnya',
                   icon: const Icon(Icons.chevron_left),
-                  onPressed: () => setState(() =>
-                      month = DateTime(month.year, month.month - 1)),
+                  onPressed: () => setState(
+                      () => month = DateTime(month.year, month.month - 1)),
                 ),
                 Expanded(
                   child: Center(
@@ -61,9 +63,10 @@ class _KalenderScreenState extends State<KalenderScreen> {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Bulan berikutnya',
                   icon: const Icon(Icons.chevron_right),
-                  onPressed: () => setState(() =>
-                      month = DateTime(month.year, month.month + 1)),
+                  onPressed: () => setState(
+                      () => month = DateTime(month.year, month.month + 1)),
                 ),
               ]),
               Row(children: [
@@ -71,8 +74,7 @@ class _KalenderScreenState extends State<KalenderScreen> {
                   Expanded(
                     child: Center(
                       child: Text(d,
-                          style:
-                              const TextStyle(color: kMuted, fontSize: 11)),
+                          style: const TextStyle(color: kMuted, fontSize: 11)),
                     ),
                   ),
               ]),
@@ -80,6 +82,9 @@ class _KalenderScreenState extends State<KalenderScreen> {
               StreamBuilder<List<AgendaEvent>>(
                 stream: FirebaseService.i.agendasStream(),
                 builder: (c, snap) {
+                  if (snap.hasError) {
+                    return GalatMuatan(pesan: pesanGalat(snap.error));
+                  }
                   final all = snap.data ?? const <AgendaEvent>[];
                   final visible = all.where(_visible).toList();
                   return _MonthGrid(
@@ -93,18 +98,24 @@ class _KalenderScreenState extends State<KalenderScreen> {
             ]),
           ),
           const SizedBox(height: 6),
-          Chips(['Semua', ...jenisAgendaList],
+          Chips(
+              ['Semua', ...jenisAgendaList],
               ['Semua', ...jenisAgendaList].indexOf(jenis),
               (i) => setState(() => jenis = ['Semua', ...jenisAgendaList][i])),
           StreamBuilder<List<AgendaEvent>>(
             stream: FirebaseService.i.agendasStream(),
             builder: (c, snap) {
+              if (snap.hasError) {
+                return GalatMuatan(pesan: pesanGalat(snap.error));
+              }
               if (!snap.hasData) {
-  return const Shimmer(child: SkeletonList(count: 4));
-}
+                return const TundaGalat(
+                    child: Shimmer(child: SkeletonList(count: 4)));
+              }
               final list = (snap.data ?? [])
                   .where(_visible)
-                  .where((a) => selected == null ||
+                  .where((a) =>
+                      selected == null ||
                       (a.date.year == selected!.year &&
                           a.date.month == selected!.month &&
                           a.date.day == selected!.day))
@@ -129,7 +140,9 @@ class _KalenderScreenState extends State<KalenderScreen> {
       return a.kelas == null || a.kelas == kelas;
     }
     if (Session.isWaliKelas) {
-      return a.kelas == null || a.kelas == Session.waliKelas || a.source == 'admin';
+      return a.kelas == null ||
+          a.kelas == Session.waliKelas ||
+          a.source == 'admin';
     }
     return true;
   }
@@ -140,37 +153,35 @@ class _KalenderScreenState extends State<KalenderScreen> {
           DateBadge(a.date, bg: kSoft, fg: kPrimary),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(a.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: 13.5)),
-                  if (a.desc.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(a.desc,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: kMuted, fontSize: 11.5, height: 1.4)),
-                  ],
-                  const SizedBox(height: 6),
-                  Row(children: [
-                    const Icon(Icons.schedule_rounded, size: 12, color: kMuted),
-                    const SizedBox(width: 4),
-                    Text(fmtTime(a.date),
-                        style:
-                            const TextStyle(color: kMuted, fontSize: 10.5)),
-                    const SizedBox(width: 8),
-                    Pill(a.jenis),
-                    if (a.kelas != null) ...[
-                      const SizedBox(width: 5),
-                      Pill(a.kelas!, bg: kBg, fg: kMuted),
-                    ],
-                  ]),
-                ]),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(a.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 13.5)),
+              if (a.desc.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(a.desc,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: kMuted, fontSize: 11.5, height: 1.4)),
+              ],
+              const SizedBox(height: 6),
+              Row(children: [
+                const Icon(Icons.schedule_rounded, size: 12, color: kMuted),
+                const SizedBox(width: 4),
+                Text(fmtTime(a.date),
+                    style: const TextStyle(color: kMuted, fontSize: 10.5)),
+                const SizedBox(width: 8),
+                Pill(a.jenis),
+                if (a.kelas != null) ...[
+                  const SizedBox(width: 5),
+                  Pill(a.kelas!, bg: kBg, fg: kMuted),
+                ],
+              ]),
+            ]),
           ),
           if (Session.isAdmin || a.ownerUid == Session.uid)
             IconButton(
@@ -232,18 +243,15 @@ class _MonthGrid extends StatelessWidget {
           height: 40,
           margin: const EdgeInsets.all(2),
           decoration: BoxDecoration(
-            color: isSel
-                ? kPrimary
-                : (isToday ? kSoft : Colors.transparent),
+            color: isSel ? kPrimary : (isToday ? kSoft : Colors.transparent),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             Text('$d',
                 style: TextStyle(
                     fontSize: 12,
-                    fontWeight: isSel || isToday
-                        ? FontWeight.w700
-                        : FontWeight.w400,
+                    fontWeight:
+                        isSel || isToday ? FontWeight.w700 : FontWeight.w400,
                     color: isSel ? Colors.white : kInk)),
             if (hasEvent)
               Container(
@@ -321,17 +329,15 @@ class _AgendaFormState extends State<AgendaForm> {
                     children: [
                       const Text('Khusus kelas',
                           style: TextStyle(fontWeight: FontWeight.w700)),
-                      Text(
-                          kelas ?? 'Semua kelas (${Session.waliKelas})',
-                          style:
-                              const TextStyle(color: kMuted, fontSize: 12)),
+                      Text(kelas ?? 'Semua kelas (${Session.waliKelas})',
+                          style: const TextStyle(color: kMuted, fontSize: 12)),
                     ]),
               ),
               Switch(
                 value: kelas != null,
                 activeThumbColor: kPrimary,
-                onChanged: (v) => setState(
-                    () => kelas = v ? Session.waliKelas : null),
+                onChanged: (v) =>
+                    setState(() => kelas = v ? Session.waliKelas : null),
               ),
             ]),
           ),
@@ -346,7 +352,8 @@ class _AgendaFormState extends State<AgendaForm> {
             id: '',
             title: title.text.trim(),
             desc: desc.text.trim(),
-            emoji: jenis == 'Ujian' ? '📝' : (jenis == 'Akademik' ? '📚' : '🎉'),
+            emoji:
+                jenis == 'Ujian' ? '📝' : (jenis == 'Akademik' ? '📚' : '🎉'),
             date: date,
             jenis: jenis,
             kelas: kelas,

@@ -67,6 +67,8 @@ class StorageService {
     final base = name.split(RegExp(r'[/\\]')).last;
     final cleaned = base.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
     if (cleaned.isEmpty) return 'foto.jpg';
-    return cleaned.length > 80 ? cleaned.substring(cleaned.length - 80) : cleaned;
+    return cleaned.length > 80
+        ? cleaned.substring(cleaned.length - 80)
+        : cleaned;
   }
 }

@@ -193,7 +193,8 @@ class SchoolClass {
     this.tahunAjaran = '2025/2026',
   });
 
-  static SchoolClass fromDoc(String nama, Map<String, dynamic> d) => SchoolClass(
+  static SchoolClass fromDoc(String nama, Map<String, dynamic> d) =>
+      SchoolClass(
         nama: nama,
         waliKelasUid: (d['waliKelasUid'] as String?) ?? '',
         waliKelasName: (d['waliKelasName'] as String?) ?? '',
@@ -219,7 +220,8 @@ class ParentLink {
   final String kelas;
   final String parentUid;
   final String parentName;
-  final String waliKelasUid; // guru wali kelas saat pengajuan (untuk query rules)
+  final String
+      waliKelasUid; // guru wali kelas saat pengajuan (untuk query rules)
   final String status; // Menunggu | Disetujui | Ditolak
   final String? reason;
   final DateTime? createdAt;

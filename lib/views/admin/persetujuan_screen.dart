@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/content.dart';
@@ -102,9 +103,13 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
   Widget _akun(BuildContext c) => StreamBuilder<List<AppUser>>(
         stream: FirebaseService.i.usersStream(),
         builder: (c, snap) {
+          if (snap.hasError) {
+            return GalatMuatan(pesan: pesanGalat(snap.error));
+          }
           if (!snap.hasData) {
-  return const Shimmer(child: SkeletonList(count: 4));
-}
+            return const TundaGalat(
+                child: Shimmer(child: SkeletonList(count: 4)));
+          }
           final list = (snap.data ?? [])
               .where((u) => u.role.name == 'wali' && !u.active)
               .toList();
@@ -178,9 +183,13 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
             waliKelasUid:
                 (Session.isWaliKelas && !Session.isAdmin) ? Session.uid : null),
         builder: (c, snap) {
+          if (snap.hasError) {
+            return GalatMuatan(pesan: pesanGalat(snap.error));
+          }
           if (!snap.hasData) {
-  return const Shimmer(child: SkeletonList(count: 4));
-}
+            return const TundaGalat(
+                child: Shimmer(child: SkeletonList(count: 4)));
+          }
           var list =
               (snap.data ?? []).where((l) => l.status == 'Menunggu').toList();
           if (Session.isWaliKelas) {
@@ -245,9 +254,13 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
   Widget _mading(BuildContext c) => StreamBuilder<List<Mading>>(
         stream: FirebaseService.i.madingsStream(),
         builder: (c, snap) {
+          if (snap.hasError) {
+            return GalatMuatan(pesan: pesanGalat(snap.error));
+          }
           if (!snap.hasData) {
-  return const Shimmer(child: SkeletonList(count: 4));
-}
+            return const TundaGalat(
+                child: Shimmer(child: SkeletonList(count: 4)));
+          }
           final list =
               (snap.data ?? []).where((m) => m.status == 'Menunggu').toList();
           if (list.isEmpty) {
@@ -321,9 +334,13 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
   Widget _booking(BuildContext c) => StreamBuilder<List<BookingReq>>(
         stream: FirebaseService.i.bookingsStream(),
         builder: (c, snap) {
+          if (snap.hasError) {
+            return GalatMuatan(pesan: pesanGalat(snap.error));
+          }
           if (!snap.hasData) {
-  return const Shimmer(child: SkeletonList(count: 4));
-}
+            return const TundaGalat(
+                child: Shimmer(child: SkeletonList(count: 4)));
+          }
           final list =
               (snap.data ?? []).where((b) => b.status == 'Menunggu').toList();
           if (list.isEmpty) {

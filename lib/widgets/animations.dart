@@ -5,7 +5,6 @@
 // aplikasi terasa hidup, bukan pamer efek. Semua memakai kurva easeOut.
 import 'package:flutter/material.dart';
 
-
 /// Durasi standar supaya ritme antar layar konsisten.
 class Anim {
   static const cepat = Duration(milliseconds: 160);
@@ -56,9 +55,8 @@ class FadeSlideIn extends StatefulWidget {
 
 class _FadeSlideInState extends State<FadeSlideIn>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: Anim.lambat)
-    ..forward();
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: Anim.lambat)..forward();
 
   int _pulse = -1;
 
@@ -103,9 +101,9 @@ class _FadeSlideInState extends State<FadeSlideIn>
     return FadeTransition(
       opacity: t,
       child: SlideTransition(
-        position: Tween<Offset>(
-                begin: Offset(0, widget.offset), end: Offset.zero)
-            .animate(t),
+        position:
+            Tween<Offset>(begin: Offset(0, widget.offset), end: Offset.zero)
+                .animate(t),
         child: widget.child,
       ),
     );
@@ -139,9 +137,8 @@ class AnimatedCount extends StatefulWidget {
 
 class _AnimatedCountState extends State<AnimatedCount>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: widget.duration)
-    ..forward();
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: widget.duration)..forward();
 
   int _pulse = -1;
 
@@ -237,8 +234,8 @@ class SheenSweep extends StatefulWidget {
 
 class _SheenSweepState extends State<SheenSweep>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1100));
 
   int _pulse = -1;
 
@@ -326,7 +323,8 @@ class LetterRise extends StatelessWidget {
             builder: (c, _) {
               final start = (i * stepMs) / total;
               final end = ((i * stepMs) + durationMs) / total;
-              final t = ((progress.value - start) / (end - start)).clamp(0.0, 1.0);
+              final t =
+                  ((progress.value - start) / (end - start)).clamp(0.0, 1.0);
               final e = Curves.easeOutBack.transform(t);
               return Opacity(
                 opacity: t.clamp(0.0, 1.0),
@@ -404,7 +402,8 @@ class FloatBox extends StatefulWidget {
   State<FloatBox> createState() => _FloatBoxState();
 }
 
-class _FloatBoxState extends State<FloatBox> with SingleTickerProviderStateMixin {
+class _FloatBoxState extends State<FloatBox>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 2200))
     ..repeat(reverse: true);
@@ -418,8 +417,8 @@ class _FloatBoxState extends State<FloatBox> with SingleTickerProviderStateMixin
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: _c,
-        builder: (c, child) => Transform.translate(
-            offset: Offset(0, -4 * _c.value), child: child),
+        builder: (c, child) =>
+            Transform.translate(offset: Offset(0, -4 * _c.value), child: child),
         child: widget.child,
       );
 }
@@ -439,9 +438,9 @@ class SoftSwitcher extends StatelessWidget {
         transitionBuilder: (c, anim) => FadeTransition(
           opacity: anim,
           child: SlideTransition(
-            position: Tween<Offset>(
-                    begin: const Offset(.03, 0), end: Offset.zero)
-                .animate(anim),
+            position:
+                Tween<Offset>(begin: const Offset(.03, 0), end: Offset.zero)
+                    .animate(anim),
             child: c,
           ),
         ),

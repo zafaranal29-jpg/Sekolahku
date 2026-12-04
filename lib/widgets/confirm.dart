@@ -16,7 +16,8 @@ Future<bool> konfirmasiHapus(
     context: c,
     builder: (d) => AlertDialog(
       backgroundColor: kSurface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kRCard)),
+      shape:
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(kRCard)),
       titlePadding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
       contentPadding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
       actionsPadding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
@@ -27,8 +28,8 @@ Future<bool> konfirmasiHapus(
           alignment: Alignment.center,
           decoration: BoxDecoration(
               color: kRedBg, borderRadius: BorderRadius.circular(12)),
-          child: const Icon(Icons.delete_outline_rounded,
-              size: 20, color: kRed),
+          child:
+              const Icon(Icons.delete_outline_rounded, size: 20, color: kRed),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -47,8 +48,8 @@ Future<bool> konfirmasiHapus(
         TextButton(
             onPressed: () => Navigator.pop(d, true),
             child: Text(aksi,
-                style: const TextStyle(
-                    color: kRed, fontWeight: FontWeight.w800))),
+                style:
+                    const TextStyle(color: kRed, fontWeight: FontWeight.w800))),
       ],
     ),
   );

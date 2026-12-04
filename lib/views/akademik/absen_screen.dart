@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/role.dart';
@@ -39,8 +40,8 @@ class _StatusPill extends StatelessWidget {
         Icon(icon, size: 13, color: fg),
         const SizedBox(width: 5),
         Text(status,
-            style:
-                TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w700)),
+            style: TextStyle(
+                color: fg, fontSize: 11, fontWeight: FontWeight.w700)),
       ]),
     );
   }
@@ -121,7 +122,8 @@ class _AbsenScreenState extends State<AbsenScreen> {
         if (!widget.embedded) {
           return WaliChildScope(
             title: 'Absensi',
-            builder: (c, nis, nama, kelas) => AppPage('Absensi', [_Recap(nis: nis)]),
+            builder: (c, nis, nama, kelas) =>
+                AppPage('Absensi', [_Recap(nis: nis)]),
           );
         }
         return _embeddedWali((nis) => _Recap(nis: nis));
@@ -151,8 +153,7 @@ class _AbsenScreenState extends State<AbsenScreen> {
       if (widget.embedded && !input)
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: Btn('Input absen kelas',
-              () => go(c, const AbsenForm()),
+          child: Btn('Input absen kelas', () => go(c, const AbsenForm()),
               outlined: true, icon: Icons.add_rounded),
         ),
     ];
@@ -173,7 +174,10 @@ class _Recap extends StatelessWidget {
   Widget build(BuildContext c) => StreamBuilder<List<Attendance>>(
         stream: FirebaseService.i.attendanceFor(nis),
         builder: (c, snap) {
-          if (!snap.hasData) return const LoadingBox();
+          if (snap.hasError) {
+            return GalatMuatan(pesan: pesanGalat(snap.error));
+          }
+          if (!snap.hasData) return const TundaGalat(child: LoadingBox());
           final list = snap.data ?? const <Attendance>[];
           if (list.isEmpty) {
             return const EmptyState('🗓️', 'Belum ada data kehadiran');
@@ -184,104 +188,107 @@ class _Recap extends StatelessWidget {
           final izin = list.where((a) => a.status == 'Izin').length;
           final alpa = list.where((a) => a.status == 'Alpa').length;
           final pct = (hadir * 100 / total).round();
-          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            GCard(
-              child: Row(children: [
-                ProgressRing(
-                  value: hadir / total,
-                  label: '$pct%',
-                  sub: 'hadir',
-                  size: 78,
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GCard(
+                  child: Row(children: [
+                    ProgressRing(
+                      value: hadir / total,
+                      label: '$pct%',
+                      sub: 'hadir',
+                      size: 78,
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Rekap kehadiran',
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 4),
+                            Text('$hadir dari $total pertemuan dihadiri',
+                                style: const TextStyle(
+                                    color: Colors.white70, fontSize: 12)),
+                            const SizedBox(height: 8),
+                            Row(children: [
+                              const Icon(Icons.emoji_events_rounded,
+                                  size: 14, color: Colors.white70),
+                              const SizedBox(width: 6),
+                              Text(
+                                  pct >= 80
+                                      ? 'Kehadiran baik'
+                                      : 'Perlu ditingkatkan',
+                                  style: const TextStyle(
+                                      color: Colors.white70, fontSize: 11.5)),
+                            ]),
+                          ]),
+                    ),
+                  ]),
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Rekap kehadiran',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 4),
-                        Text('$hadir dari $total pertemuan dihadiri',
-                            style: const TextStyle(
-                                color: Colors.white70, fontSize: 12)),
-                        const SizedBox(height: 8),
-                        Row(children: [
-                          const Icon(Icons.emoji_events_rounded,
-                              size: 14, color: Colors.white70),
-                          const SizedBox(width: 6),
-                          Text(
-                              pct >= 80
-                                  ? 'Kehadiran baik'
-                                  : 'Perlu ditingkatkan',
-                              style: const TextStyle(
-                                  color: Colors.white70, fontSize: 11.5)),
-                        ]),
-                      ]),
-                ),
-              ]),
-            ),
-            MiniBars(
-                'Sebaran status',
-                [hadir / total, sakit / total, izin / total, alpa / total],
-                const ['Hadir', 'Sakit', 'Izin', 'Alpa']),
-            const SizedBox(height: 4),
-            Row(children: [
-              statTile(
-                  icon: Icons.check_circle_rounded,
-                  value: '$hadir',
-                  label: 'Hadir',
-                  bg: kGreenBg,
-                  fg: kGreen),
-              statTile(
-                  icon: Icons.sick_rounded,
-                  value: '$sakit',
-                  label: 'Sakit',
-                  bg: kAmberBg,
-                  fg: kAmber),
-              statTile(
-                  icon: Icons.assignment_turned_in_rounded,
-                  value: '$izin',
-                  label: 'Izin',
-                  bg: kSoft,
-                  fg: kAccent),
-              statTile(
-                  icon: Icons.cancel_rounded,
-                  value: '$alpa',
-                  label: 'Alpa',
-                  bg: kRedBg,
-                  fg: kRed),
-            ]),
-            const SectionHead('Riwayat kehadiran'),
-            for (final a in list.take(20))
-              Card2(
-                child: Row(children: [
-                  DateBadge(a.tanggal),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('${a.mapel} · pertemuan ${a.pertemuan}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w700, fontSize: 13)),
-                          const SizedBox(height: 2),
-                          Text(a.guruName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  color: kMuted, fontSize: 11.5)),
-                        ]),
-                  ),
-                  const SizedBox(width: 8),
-                  _StatusPill(a.status),
+                MiniBars(
+                    'Sebaran status',
+                    [hadir / total, sakit / total, izin / total, alpa / total],
+                    const ['Hadir', 'Sakit', 'Izin', 'Alpa']),
+                const SizedBox(height: 4),
+                Row(children: [
+                  statTile(
+                      icon: Icons.check_circle_rounded,
+                      value: '$hadir',
+                      label: 'Hadir',
+                      bg: kGreenBg,
+                      fg: kGreen),
+                  statTile(
+                      icon: Icons.sick_rounded,
+                      value: '$sakit',
+                      label: 'Sakit',
+                      bg: kAmberBg,
+                      fg: kAmber),
+                  statTile(
+                      icon: Icons.assignment_turned_in_rounded,
+                      value: '$izin',
+                      label: 'Izin',
+                      bg: kSoft,
+                      fg: kAccent),
+                  statTile(
+                      icon: Icons.cancel_rounded,
+                      value: '$alpa',
+                      label: 'Alpa',
+                      bg: kRedBg,
+                      fg: kRed),
                 ]),
-              ),
-          ]);
+                const SectionHead('Riwayat kehadiran'),
+                for (final a in list.take(20))
+                  Card2(
+                    child: Row(children: [
+                      DateBadge(a.tanggal),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${a.mapel} · pertemuan ${a.pertemuan}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13)),
+                              const SizedBox(height: 2),
+                              Text(a.guruName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      color: kMuted, fontSize: 11.5)),
+                            ]),
+                      ),
+                      const SizedBox(width: 8),
+                      _StatusPill(a.status),
+                    ]),
+                  ),
+              ]);
         },
       );
 }
@@ -291,11 +298,13 @@ class _ClassRecap extends StatelessWidget {
   Widget build(BuildContext c) => StreamBuilder<List<Student>>(
         stream: FirebaseService.i.studentsStream(),
         builder: (c, ss) {
+          if (ss.hasError) {
+            return GalatMuatan(pesan: pesanGalat(ss.error));
+          }
           final students = ss.data ?? const <Student>[];
           final kelas = Session.isWaliKelas ? Session.waliKelas : null;
-          final filtered = students
-              .where((s) => kelas == null || s.kelas == kelas)
-              .toList();
+          final filtered =
+              students.where((s) => kelas == null || s.kelas == kelas).toList();
           if (filtered.isEmpty) {
             return const EmptyState('🗓️', 'Belum ada siswa',
                 sub: 'Tambahkan siswa melalui menu Manajemen pengguna.');
@@ -303,6 +312,9 @@ class _ClassRecap extends StatelessWidget {
           return StreamBuilder<List<Attendance>>(
             stream: FirebaseService.i.allAttendance(),
             builder: (c, as) {
+              if (as.hasError) {
+                return GalatMuatan(pesan: pesanGalat(as.error));
+              }
               final all = as.data ?? const <Attendance>[];
               return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -330,18 +342,17 @@ class _ClassRecap extends StatelessWidget {
           const IconTile(Icons.person_rounded, size: 42),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(s.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: 13.5)),
-                  const SizedBox(height: 2),
-                  Text('${s.kelas} · belum ada data',
-                      style: const TextStyle(color: kMuted, fontSize: 11.5)),
-                ]),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(s.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 13.5)),
+              const SizedBox(height: 2),
+              Text('${s.kelas} · belum ada data',
+                  style: const TextStyle(color: kMuted, fontSize: 11.5)),
+            ]),
           ),
         ]),
       );
@@ -364,18 +375,17 @@ class _ClassRecap extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(s.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700, fontSize: 13.5)),
-                const SizedBox(height: 2),
-                Text('${s.kelas} · $total pertemuan',
-                    style: const TextStyle(color: kMuted, fontSize: 11.5)),
-              ]),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(s.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontWeight: FontWeight.w700, fontSize: 13.5)),
+            const SizedBox(height: 2),
+            Text('${s.kelas} · $total pertemuan',
+                style: const TextStyle(color: kMuted, fontSize: 11.5)),
+          ]),
         ),
         if (alpa > 0) Pill('$alpa alpa', bg: kRedBg, fg: kRed),
       ]),
@@ -402,6 +412,9 @@ class _AbsenFormState extends State<AbsenForm> {
         StreamBuilder<List<Student>>(
           stream: FirebaseService.i.studentsStream(),
           builder: (c, snap) {
+            if (snap.hasError) {
+              return GalatMuatan(pesan: pesanGalat(snap.error));
+            }
             final students = snap.data ?? const <Student>[];
             final kelasList = students.map((s) => s.kelas).toSet().toList()
               ..sort();
@@ -576,7 +589,7 @@ class _AbsenFormState extends State<AbsenForm> {
       Navigator.pop(context);
       toast(context, 'Absensi tersimpan');
     } catch (e) {
-      if (mounted) toast(context, 'Gagal: $e');
+      if (mounted) toast(context, pesanGalat(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }

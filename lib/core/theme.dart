@@ -16,7 +16,8 @@ const kSurface = Color(0xFFFFFFFF);
 const kInk = Color(0xFF0F172A);
 const kMuted = Color(0xFF6B7A90);
 const kLine = Color(0xFFE5E9F0); // garis kartu / field
-const kField = Color(0xFFEDF2FB); // isian field (biru sangat lembut, ikut Stitch)
+const kField =
+    Color(0xFFEDF2FB); // isian field (biru sangat lembut, ikut Stitch)
 
 const kSoft = Color(0xFFEAF1FB); // biru sangat lembut (chip halus)
 const kSkeleton = Color(0xFFE8EDF6); // balok skeleton saat memuat data
@@ -36,8 +37,7 @@ const double kRField = 14;
 const double kRPill = 999;
 
 // Tipografi
-TextTheme appTextTheme() =>
-    GoogleFonts.plusJakartaSansTextTheme().apply(
+TextTheme appTextTheme() => GoogleFonts.plusJakartaSansTextTheme().apply(
       bodyColor: kInk,
       displayColor: kInk,
     );
@@ -91,8 +91,7 @@ ThemeData buildTheme() => ThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: kPrimary,
           foregroundColor: Colors.white,
-          textStyle:
-              const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(kRField)),
         ),
@@ -167,6 +166,7 @@ const kMicro = TextStyle(
     letterSpacing: .8,
     fontWeight: FontWeight.w700,
     color: kMuted);
+
 /// Transisi halaman: fade + geser naik tipis. Dipakai sebagai default semua
 /// platform lewat `pageTransitionsTheme` supaya perilaku route bawaan seragam
 /// dengan [go].
@@ -180,9 +180,8 @@ class FadeSlideTransitionsBuilder extends PageTransitionsBuilder {
     return FadeTransition(
       opacity: t,
       child: SlideTransition(
-        position:
-            Tween<Offset>(begin: const Offset(0, .03), end: Offset.zero)
-                .animate(t),
+        position: Tween<Offset>(begin: const Offset(0, .03), end: Offset.zero)
+            .animate(t),
         child: child,
       ),
     );

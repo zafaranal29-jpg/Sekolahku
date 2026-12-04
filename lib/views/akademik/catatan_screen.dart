@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/session.dart';
@@ -15,7 +16,8 @@ Widget _layout(bool embedded, String judul, List<Widget> isi) => embedded
     : AppPage(judul, isi);
 
 /// Baris kecil ikon + teks untuk metadata catatan (NIS, waktu).
-Widget _meta(IconData icon, String text) => Row(mainAxisSize: MainAxisSize.min, children: [
+Widget _meta(IconData icon, String text) =>
+    Row(mainAxisSize: MainAxisSize.min, children: [
       Icon(icon, size: 13, color: kMuted),
       const SizedBox(width: 4),
       Text(text, style: const TextStyle(color: kMuted, fontSize: 11)),
@@ -58,13 +60,15 @@ class CatatanScreen extends StatelessWidget {
         ),
         // Di tab Akademik tidak ada FAB, jadi tombol tulis ditaruh di isi.
         if (embedded)
-          Btn('Tulis catatan baru',
-              () => go(c, const CatatanForm()),
+          Btn('Tulis catatan baru', () => go(c, const CatatanForm()),
               outlined: true, icon: Icons.edit_rounded),
         StreamBuilder<List<TeacherNote>>(
           stream: FirebaseService.i.allNotes(),
           builder: (c, snap) {
-            if (!snap.hasData) return const LoadingBox();
+            if (snap.hasError) {
+              return GalatMuatan(pesan: pesanGalat(snap.error));
+            }
+            if (!snap.hasData) return const TundaGalat(child: LoadingBox());
             var notes = snap.data ?? const <TeacherNote>[];
             if (Session.isWaliKelas) {
               notes = notes.where((n) => n.kelas == Session.waliKelas).toList();
@@ -146,55 +150,58 @@ class CatatanScreen extends StatelessWidget {
   }
 
   Widget _notesPage(String nis) => _layout(embedded, 'Catatan guru', [
-      StreamBuilder<List<TeacherNote>>(
-        stream: FirebaseService.i.notesFor(nis, onlyVisible: true),
-        builder: (c, snap) {
-          if (!snap.hasData) return const LoadingBox();
-          final notes = snap.data ?? const <TeacherNote>[];
-          if (notes.isEmpty) {
-            return const EmptyState('📝', 'Belum ada catatan',
-                sub: 'Catatan guru yang dibagikan akan tampil di sini.');
-          }
-          return Column(children: [
-            for (final n in notes)
-              Card2(
-                child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const IconTile(Icons.sticky_note_2_outlined, size: 42),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(children: [
-                                Expanded(
-                                  child: Text(n.guruName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 12.5)),
-                                ),
-                                const SizedBox(width: 6),
-                                const Pill('Terlihat',
-                                    bg: kGreenBg, fg: kGreen),
+        StreamBuilder<List<TeacherNote>>(
+          stream: FirebaseService.i.notesFor(nis, onlyVisible: true),
+          builder: (c, snap) {
+            if (snap.hasError) {
+              return GalatMuatan(pesan: pesanGalat(snap.error));
+            }
+            if (!snap.hasData) return const TundaGalat(child: LoadingBox());
+            final notes = snap.data ?? const <TeacherNote>[];
+            if (notes.isEmpty) {
+              return const EmptyState('📝', 'Belum ada catatan',
+                  sub: 'Catatan guru yang dibagikan akan tampil di sini.');
+            }
+            return Column(children: [
+              for (final n in notes)
+                Card2(
+                  child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const IconTile(Icons.sticky_note_2_outlined, size: 42),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(children: [
+                                  Expanded(
+                                    child: Text(n.guruName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 12.5)),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  const Pill('Terlihat',
+                                      bg: kGreenBg, fg: kGreen),
+                                ]),
+                                const SizedBox(height: 6),
+                                Text(n.text,
+                                    style: const TextStyle(
+                                        fontSize: 13, height: 1.4)),
+                                const SizedBox(height: 6),
+                                _meta(Icons.schedule_rounded,
+                                    fmtDateTime(n.createdAt)),
                               ]),
-                              const SizedBox(height: 6),
-                              Text(n.text,
-                                  style: const TextStyle(
-                                      fontSize: 13, height: 1.4)),
-                              const SizedBox(height: 6),
-                              _meta(Icons.schedule_rounded,
-                                  fmtDateTime(n.createdAt)),
-                            ]),
-                      ),
-                    ]),
-              ),
-          ]);
-        },
-      ),
-    ]);
+                        ),
+                      ]),
+                ),
+            ]);
+          },
+        ),
+      ]);
 }
 
 class CatatanForm extends StatefulWidget {
@@ -215,6 +222,9 @@ class _CatatanFormState extends State<CatatanForm> {
         StreamBuilder<List<Student>>(
           stream: FirebaseService.i.studentsStream(),
           builder: (c, snap) {
+            if (snap.hasError) {
+              return GalatMuatan(pesan: pesanGalat(snap.error));
+            }
             final students = snap.data ?? const <Student>[];
             final kelasList = students.map((s) => s.kelas).toSet().toList()
               ..sort();
@@ -258,8 +268,11 @@ class _CatatanFormState extends State<CatatanForm> {
         const Text('Visibilitas',
             style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
         const SizedBox(height: 6),
-        Chips(const ['Internal', 'Terlihat'], visibility == 'internal' ? 0 : 1,
-            (i) => setState(() => visibility = i == 0 ? 'internal' : 'terlihat')),
+        Chips(
+            const ['Internal', 'Terlihat'],
+            visibility == 'internal' ? 0 : 1,
+            (i) =>
+                setState(() => visibility = i == 0 ? 'internal' : 'terlihat')),
         const SizedBox(height: 4),
         Card2(
           color: visibility == 'internal' ? kAmberBg : kGreenBg,
@@ -307,7 +320,7 @@ class _CatatanFormState extends State<CatatanForm> {
       Navigator.pop(context);
       toast(context, 'Catatan tersimpan');
     } catch (e) {
-      if (mounted) toast(context, 'Gagal: $e');
+      if (mounted) toast(context, pesanGalat(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }

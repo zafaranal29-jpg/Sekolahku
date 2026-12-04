@@ -1,12 +1,14 @@
 {
-    "name": "sekolahku",
-    "short_name": "sekolahku",
+    "name": "SekolahKu — Portal Sekolah",
+    "short_name": "SekolahKu",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#10294A",
+    "theme_color": "#10294A",
+    "description": "Mading, kalender, nilai, absensi, layanan, dan koperasi sekolah dalam satu aplikasi.",
+    "lang": "id",
     "orientation": "portrait-primary",
+    "categories": ["education"],
     "prefer_related_applications": false,
     "icons": [
         {

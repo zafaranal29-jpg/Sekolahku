@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/layanan.dart';
 import 'package:sekolahku/models/session.dart';
@@ -30,12 +31,17 @@ class PengaduanScreen extends StatelessWidget {
           stream: FirebaseService.i
               .complaintsStream(mineUid: mine ? Session.uid : null),
           builder: (c, snap) {
+            if (snap.hasError) {
+              return GalatMuatan(pesan: pesanGalat(snap.error));
+            }
             if (!snap.hasData) {
-  return const Shimmer(child: SkeletonList(count: 4));
-}
+              return const TundaGalat(
+                  child: Shimmer(child: SkeletonList(count: 4)));
+            }
             final list = snap.data ?? const <Complaint>[];
             if (list.isEmpty) {
-              return const _Empty(Icons.handyman_outlined, 'Belum ada pengaduan',
+              return const _Empty(
+                  Icons.handyman_outlined, 'Belum ada pengaduan',
                   sub: 'Laporan yang masuk akan tampil di sini.');
             }
             return Column(children: [
@@ -56,16 +62,15 @@ class PengaduanScreen extends StatelessWidget {
           const IconTile(Icons.handyman_outlined, bg: kBlueBg, fg: kAccent),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(x.loc,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 13.5)),
-                  const SizedBox(height: 2),
-                  Text('${x.by} · ${fmtRelative(x.createdAt)}',
-                      style: const TextStyle(color: kMuted, fontSize: 11)),
-                ]),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(x.loc,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5)),
+              const SizedBox(height: 2),
+              Text('${x.by} · ${fmtRelative(x.createdAt)}',
+                  style: const TextStyle(color: kMuted, fontSize: 11)),
+            ]),
           ),
           const SizedBox(width: 8),
           Pill.status(x.status),
@@ -89,7 +94,8 @@ class PengaduanScreen extends StatelessWidget {
         ],
         if ((x.rejectReason ?? '').isNotEmpty) ...[
           const SizedBox(height: 8),
-          _box(Icons.cancel_outlined, kRedBg, kRed, 'Alasan: ${x.rejectReason}'),
+          _box(
+              Icons.cancel_outlined, kRedBg, kRed, 'Alasan: ${x.rejectReason}'),
         ],
         if (Session.isAdmin) ...[
           const SizedBox(height: 10),
@@ -106,8 +112,7 @@ class PengaduanScreen extends StatelessWidget {
   }
 
   Future<void> _update(BuildContext c, Complaint x, String status) async {
-    await FirebaseService.i
-        .updateComplaint(c: x, status: status, note: x.note);
+    await FirebaseService.i.updateComplaint(c: x, status: status, note: x.note);
     if (c.mounted) toast(c, 'Status: $status');
   }
 
@@ -131,8 +136,8 @@ class PengaduanScreen extends StatelessWidget {
       ),
     );
     if (reason == null || reason.isEmpty) return;
-    await FirebaseService.i.updateComplaint(
-        c: x, status: 'Ditolak', rejectReason: reason);
+    await FirebaseService.i
+        .updateComplaint(c: x, status: 'Ditolak', rejectReason: reason);
     if (c.mounted) toast(c, 'Pengaduan ditolak');
   }
 }
@@ -187,7 +192,7 @@ class _PengaduanFormState extends State<PengaduanForm> {
       Navigator.pop(context);
       toast(context, 'Pengaduan terkirim');
     } catch (e) {
-      if (mounted) toast(context, 'Gagal: $e');
+      if (mounted) toast(context, pesanGalat(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -207,8 +212,8 @@ Widget _callout(IconData icon, String text) => Card2(
         const SizedBox(width: 10),
         Expanded(
           child: Text(text,
-              style: const TextStyle(
-                  color: kMuted, fontSize: 11.5, height: 1.45)),
+              style:
+                  const TextStyle(color: kMuted, fontSize: 11.5, height: 1.45)),
         ),
       ]),
     );

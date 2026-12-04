@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/role.dart';
@@ -34,6 +35,10 @@ class PenggunaScreen extends StatefulWidget {
 class _PenggunaScreenState extends State<PenggunaScreen> {
   late int tab = widget.initialTab;
   String roleFilter = 'Semua';
+
+  /// Kata kunci pencarian nama/email. Dengan 100+ akun, tanpa pencarian admin
+  /// harus menggulir daftar panjang hanya untuk menemukan satu orang.
+  String _cari = '';
 
   @override
   Widget build(BuildContext c) => AppPage(
@@ -97,6 +102,25 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
 
   // ---------------- Pengguna ----------------
   Widget _pengguna(BuildContext c) => Column(children: [
+        TextField(
+          onChanged: (v) => setState(() => _cari = v.trim().toLowerCase()),
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            hintText: 'Cari nama atau email…',
+            prefixIcon: const Icon(Icons.search_rounded, size: 20),
+            isDense: true,
+            filled: true,
+            fillColor: kSurface,
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(kRField),
+                borderSide: const BorderSide(color: kLine)),
+            enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(kRField),
+                borderSide: const BorderSide(color: kLine)),
+          ),
+        ),
+        const SizedBox(height: 8),
         Chips(
           ['Semua', ...Role.values.map(roleLabel)],
           ['Semua', ...Role.values.map(roleLabel)].indexOf(roleFilter),
@@ -107,13 +131,21 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
         StreamBuilder<List<AppUser>>(
           stream: FirebaseService.i.usersStream(),
           builder: (c, snap) {
+            if (snap.hasError) {
+              return GalatMuatan(pesan: pesanGalat(snap.error));
+            }
             if (!snap.hasData) {
-  return const Shimmer(child: SkeletonList(count: 4));
-}
+              return const TundaGalat(
+                  child: Shimmer(child: SkeletonList(count: 4)));
+            }
             final all = snap.data ?? const <AppUser>[];
             final list = all
                 .where((u) =>
                     roleFilter == 'Semua' || roleLabel(u.role) == roleFilter)
+                .where((u) =>
+                    _cari.isEmpty ||
+                    u.name.toLowerCase().contains(_cari) ||
+                    u.email.toLowerCase().contains(_cari))
                 .toList();
             final aktif = all.where((u) => u.active).length;
             return Column(children: [
@@ -376,6 +408,9 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
         StreamBuilder<List<SchoolClass>>(
           stream: FirebaseService.i.classesStream(),
           builder: (c, snap) {
+            if (snap.hasError) {
+              return GalatMuatan(pesan: pesanGalat(snap.error));
+            }
             final classes = snap.data ?? const <SchoolClass>[];
             return Card2(
               child: Column(
@@ -428,9 +463,13 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
         StreamBuilder<List<Student>>(
           stream: FirebaseService.i.studentsStream(),
           builder: (c, snap) {
+            if (snap.hasError) {
+              return GalatMuatan(pesan: pesanGalat(snap.error));
+            }
             if (!snap.hasData) {
-  return const Shimmer(child: SkeletonList(count: 4));
-}
+              return const TundaGalat(
+                  child: Shimmer(child: SkeletonList(count: 4)));
+            }
             final students = snap.data ?? const <Student>[];
             if (students.isEmpty) {
               return const EmptyState('🧑‍🎓', 'Belum ada siswa',
@@ -695,6 +734,9 @@ class _AkunFormState extends State<AkunForm> {
           StreamBuilder<List<SchoolClass>>(
             stream: FirebaseService.i.classesStream(),
             builder: (c, snap) {
+              if (snap.hasError) {
+                return GalatMuatan(pesan: pesanGalat(snap.error));
+              }
               final classes = snap.data ?? const <SchoolClass>[];
               return _PilihChips(
                 [for (final k in classes) k.nama],
@@ -723,6 +765,9 @@ class _AkunFormState extends State<AkunForm> {
       StreamBuilder<List<SchoolClass>>(
         stream: FirebaseService.i.classesStream(),
         builder: (c, snap) {
+          if (snap.hasError) {
+            return GalatMuatan(pesan: pesanGalat(snap.error));
+          }
           final items = (snap.data ?? []).map((e) => e.nama).toList();
           return DropdownButtonFormField<String>(
             initialValue: items.contains(value) ? value : null,
@@ -771,7 +816,7 @@ class _AkunFormState extends State<AkunForm> {
             context,
             e.toString().contains('email-already-in-use')
                 ? 'Email sudah terdaftar'
-                : 'Gagal: $e');
+                : pesanGalat(e));
       }
     } finally {
       if (mounted) setState(() => busy = false);

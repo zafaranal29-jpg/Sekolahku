@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/content.dart';
 import 'package:sekolahku/models/role.dart';
@@ -41,8 +42,8 @@ class _MadingScreenState extends State<MadingScreen> {
           Chips(
             const ['Semua', ...kategoriMadingList],
             const ['Semua', ...kategoriMadingList].indexOf(cat),
-            (i) => setState(
-                () => cat = const ['Semua', ...kategoriMadingList][i]),
+            (i) =>
+                setState(() => cat = const ['Semua', ...kategoriMadingList][i]),
           ),
           // Saklar antrean — cuma buat admin & guru/wali kelas.
           if (Session.isAdmin || Session.isGuru)
@@ -73,13 +74,17 @@ class _MadingScreenState extends State<MadingScreen> {
           StreamBuilder<List<Mading>>(
             stream: FirebaseService.i.madingsStream(),
             builder: (c, snap) {
+              if (snap.hasError) {
+                return GalatMuatan(pesan: pesanGalat(snap.error));
+              }
               if (!snap.hasData) {
-                return const Shimmer(
+                return const TundaGalat(
+                    child: Shimmer(
                   child: Column(children: [
                     SkeletonFeedCard(),
                     SkeletonFeedCard(imageHeight: 96),
                   ]),
-                );
+                ));
               }
               final me = Session.user;
               final all = snap.data ?? const <Mading>[];
@@ -89,7 +94,8 @@ class _MadingScreenState extends State<MadingScreen> {
                 if (antrean) {
                   return m.status == 'Menunggu' &&
                       (Session.isAdmin ||
-                          (Session.isWaliKelas && m.targetValue == Session.waliKelas));
+                          (Session.isWaliKelas &&
+                              m.targetValue == Session.waliKelas));
                 }
                 final mine = m.ownerUid == Session.uid;
                 return (me != null && m.visibleTo(me)) ||
@@ -122,11 +128,13 @@ class _MadingScreenState extends State<MadingScreen> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => go(c, MadingDetail(mading: m)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             // Header: badge ikon + judul + meta, tombol semat di kanan atas.
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              child:
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Emoji(m.emoji, size: 46),
                 const SizedBox(width: 12),
                 Expanded(
@@ -144,7 +152,8 @@ class _MadingScreenState extends State<MadingScreen> {
                         Text('${m.by} · ${fmtRelative(m.createdAt)}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: kMuted, fontSize: 11)),
+                            style:
+                                const TextStyle(color: kMuted, fontSize: 11)),
                       ]),
                 ),
                 if (m.pinned) ...[
@@ -186,10 +195,18 @@ class _MadingScreenState extends State<MadingScreen> {
                       Pill(m.cat, bg: kSoft, fg: kPrimary),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(_targetLabel(m),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: kMuted, fontSize: 11)),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          // "Semua" dulu tampil sebagai teks polos di antara dua
+                          // chip, sehingga baris tag terlihat bolong.
+                          child: _targetLabel(m) == 'Semua'
+                              ? const Pill('Semua')
+                              : Text(_targetLabel(m),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      color: kMuted, fontSize: 11)),
+                        ),
                       ),
                       if ((m.attachmentUrl ?? '').isNotEmpty) ...[
                         const Icon(Icons.attach_file_rounded,
@@ -220,7 +237,8 @@ class MadingDetail extends StatelessWidget {
   @override
   Widget build(BuildContext c) => AppPage('Detail posting', [
         Card2(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Emoji(mading.emoji, size: 48),
               const SizedBox(width: 12),
@@ -299,28 +317,28 @@ class MadingDetail extends StatelessWidget {
           const H('Tindakan admin'),
           Row(children: [
             Expanded(
-              child: Btn('Terbitkan', mading.status == 'Terbit'
-                  ? null
-                  : () async {
-                      await FirebaseService.i.decideMading(
-                          m: mading, approve: true);
-                      if (c.mounted) Navigator.pop(c);
-                    }),
+              child: Btn(
+                  'Terbitkan',
+                  mading.status == 'Terbit'
+                      ? null
+                      : () async {
+                          await FirebaseService.i
+                              .decideMading(m: mading, approve: true);
+                          if (c.mounted) Navigator.pop(c);
+                        }),
             ),
             const SizedBox(width: 8),
             Expanded(
               child: Btn('Tolak', () async {
                 final reason = await _askReason(c);
                 if (reason == null) return;
-                await FirebaseService.i.decideMading(
-                    m: mading, approve: false, reason: reason);
+                await FirebaseService.i
+                    .decideMading(m: mading, approve: false, reason: reason);
                 if (c.mounted) Navigator.pop(c);
               }, outlined: true),
             ),
           ]),
-          Btn(
-              mading.pinned ? 'Lepas sematan' : 'Sematkan di atas',
-              () async {
+          Btn(mading.pinned ? 'Lepas sematan' : 'Sematkan di atas', () async {
             await FirebaseService.i.setMadingPinned(mading.id, !mading.pinned);
             if (c.mounted) Navigator.pop(c);
           }, outlined: true),
@@ -349,7 +367,8 @@ class MadingDetail extends StatelessWidget {
             maxLines: 3,
             decoration: const InputDecoration(hintText: 'Tulis alasan...')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Batal')),
+          TextButton(
+              onPressed: () => Navigator.pop(c), child: const Text('Batal')),
           FilledButton(
               onPressed: () => Navigator.pop(c, ctrl.text.trim()),
               child: const Text('Tolak')),
@@ -386,12 +405,11 @@ class _MadingFormState extends State<MadingForm> {
   @override
   Widget build(BuildContext c) => AppPage('Buat posting', [
         Card2(
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Field('Judul', controller: title),
-                Field('Isi pengumuman', controller: body, maxLines: 6),
-              ]),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Field('Judul', controller: title),
+            Field('Isi pengumuman', controller: body, maxLines: 6),
+          ]),
         ),
         _secTitle('Kategori'),
         Chips(kategoriMadingList, kategoriMadingList.indexOf(cat),
@@ -418,7 +436,8 @@ class _MadingFormState extends State<MadingForm> {
         ]),
         const SizedBox(height: 16),
         _secTitle('Target pembaca'),
-        Chips(const ['Semua', 'Kelas', 'Role'],
+        Chips(
+            const ['Semua', 'Kelas', 'Role'],
             const ['Semua', 'Kelas', 'Role'].indexOf(targetType),
             (i) => setState(() {
                   targetType = ['Semua', 'Kelas', 'Role'][i];
@@ -429,6 +448,9 @@ class _MadingFormState extends State<MadingForm> {
           StreamBuilder<List<SchoolClass>>(
             stream: FirebaseService.i.classesStream(),
             builder: (c, snap) {
+              if (snap.hasError) {
+                return GalatMuatan(pesan: pesanGalat(snap.error));
+              }
               final items = (snap.data ?? []).map((e) => e.nama).toList();
               return DropdownButtonFormField<String>(
                 initialValue: targetValue,
@@ -570,7 +592,7 @@ class _MadingFormState extends State<MadingForm> {
         attachmentName = f.name;
       });
     } catch (e) {
-      if (mounted) toast(context, 'Gagal: $e');
+      if (mounted) toast(context, pesanGalat(e));
     } finally {
       if (mounted) setState(() => uploadingFile = false);
     }
@@ -606,11 +628,13 @@ class _MadingFormState extends State<MadingForm> {
       ));
       if (!mounted) return;
       Navigator.pop(context);
-      toast(context, Session.isAdmin
-          ? 'Posting terbit'
-          : 'Terkirim, menunggu persetujuan admin');
+      toast(
+          context,
+          Session.isAdmin
+              ? 'Posting terbit'
+              : 'Terkirim, menunggu persetujuan admin');
     } catch (e) {
-      if (mounted) toast(context, 'Gagal: $e');
+      if (mounted) toast(context, pesanGalat(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
