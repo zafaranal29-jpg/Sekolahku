@@ -60,11 +60,12 @@ class FirebaseService {
   /// Di web, listener Firestore kadang tertahan di `ConnectionState.waiting`
   /// (jaringan sekolah/proxy yang memblokir streaming). Dengan membaca sekali
   /// di awal, daftar tetap tampil walau kanal realtime belum tersambung.
-  Stream<T> _firstThenLive<T>(Future<T> Function() first, Stream<T> live) async* {
+  Stream<T> _firstThenLive<T>(
+      Future<T> Function() first, Stream<T> live) async* {
     try {
       yield await first();
     } catch (e) {
-      debugPrint('baca awal gagal: $e');
+      if (kDebugMode) debugPrint('baca awal gagal: $e');
     }
     yield* live;
   }
@@ -74,7 +75,8 @@ class FirebaseService {
   // =====================================================================
 
   /// Login: Firebase Auth → dokumen `users/{uid}` → cek `active`.
-  Future<AppUser> login({required String email, required String password}) async {
+  Future<AppUser> login(
+      {required String email, required String password}) async {
     final cred = await auth.signInWithEmailAndPassword(
       email: email.trim(),
       password: password,
@@ -226,10 +228,15 @@ class FirebaseService {
 
   /// Bootstrap admin pertama (idempoten) + perbaikan mandiri kalau dokumen
   /// admin ada tapi `active` masih false.
+  /// Pembuatan akun admin pertama. Kredensial WAJIB datang dari luar
+  /// (--dart-define), tidak pernah ditulis di kode: dulu password default
+  /// ikut ter-compile ke bundle web sehingga bisa dibaca siapa pun.
   Future<bool> bootstrapAdmin({
-    String email = 'admin@sekolahku.id',
-    String password = 'AdminSekolahku2026',
+    required String email,
+    required String password,
   }) async {
+    // Jangan pernah menyentuh sesi kalau sudah ada yang login.
+    if (!_ready || auth.currentUser != null) return false;
     try {
       final cred = await auth.createUserWithEmailAndPassword(
           email: email, password: password);
@@ -249,8 +256,8 @@ class FirebaseService {
       if (e.code != 'email-already-in-use') rethrow;
       // Sudah ada: coba pulihkan bila dokumennya hilang / nonaktif.
       try {
-        final cred =
-            await auth.signInWithEmailAndPassword(email: email, password: password);
+        final cred = await auth.signInWithEmailAndPassword(
+            email: email, password: password);
         final u = cred.user!;
         final ref = db.collection('users').doc(u.uid);
         final doc = await ref.get();
@@ -264,13 +271,10 @@ class FirebaseService {
             'info': 'Administrator',
             'createdAt': DateTime.now().toIso8601String(),
           });
-        } else if (doc.data()?['active'] != true) {
-          // Pulihkan admin bawaan yang tidak sengaja dinonaktifkan.
-          await ref.update({'active': true});
         }
         await auth.signOut();
       } catch (e) {
-        debugPrint('bootstrap repair dilewati: $e');
+        if (kDebugMode) debugPrint('bootstrap repair dilewati: $e');
       }
       return false;
     }
@@ -283,9 +287,7 @@ class FirebaseService {
   Stream<List<AppUser>> usersStream() {
     if (!_ready) return Stream.value(const []);
     return db.collection('users').snapshots().map((s) {
-      final list = s.docs
-          .map((d) => AppUser.fromDoc(d.id, d.data()))
-          .toList()
+      final list = s.docs.map((d) => AppUser.fromDoc(d.id, d.data())).toList()
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       return list;
     });
@@ -370,7 +372,8 @@ class FirebaseService {
       targetId: uid,
       targetName: studentName,
       decision: jabatan == null ? 'Ditolak' : 'Disetujui',
-      reason: jabatan == null ? 'Dicabut' : 'Ditetapkan sebagai ${jabatan.label}',
+      reason:
+          jabatan == null ? 'Dicabut' : 'Ditetapkan sebagai ${jabatan.label}',
     );
   }
 
@@ -424,9 +427,7 @@ class FirebaseService {
       );
     }
     return db.collection('students').snapshots().map((s) {
-      final list = s.docs
-          .map((d) => Student.fromDoc(d.id, d.data()))
-          .toList()
+      final list = s.docs.map((d) => Student.fromDoc(d.id, d.data())).toList()
         ..sort((a, b) => a.name.compareTo(b.name));
       return list;
     });
@@ -454,13 +455,18 @@ class FirebaseService {
     late final StreamController<List<T>> ctrl;
 
     void emit() {
-      final all = <T>[for (final m in perKelas.values) ...m.values]..sort(compare);
+      final all = <T>[for (final m in perKelas.values) ...m.values]
+        ..sort(compare);
       if (!ctrl.isClosed) ctrl.add(all);
     }
 
     void subscribe(String k) {
       perKelas[k] = <String, T>{};
-      subs.add(db.collection(collection).where('kelas', isEqualTo: k).snapshots().listen(
+      subs.add(db
+          .collection(collection)
+          .where('kelas', isEqualTo: k)
+          .snapshots()
+          .listen(
         (s) {
           perKelas[k] = {
             for (final d in s.docs) d.id: fromDoc(d.id, d.data()),
@@ -484,8 +490,10 @@ class FirebaseService {
     return ctrl.stream;
   }
 
-  Future<void> upsertStudent(Student s) =>
-      db.collection('students').doc(s.nis).set(s.toMap(), SetOptions(merge: true));
+  Future<void> upsertStudent(Student s) => db
+      .collection('students')
+      .doc(s.nis)
+      .set(s.toMap(), SetOptions(merge: true));
 
   Future<void> deleteStudent(String nis) =>
       db.collection('students').doc(nis).delete();
@@ -500,7 +508,8 @@ class FirebaseService {
         .collection('parent_links')
         .where('parentUid', isEqualTo: parentUid)
         .snapshots()
-        .map((s) => s.docs.map((d) => ParentLink.fromDoc(d.id, d.data())).toList());
+        .map((s) =>
+            s.docs.map((d) => ParentLink.fromDoc(d.id, d.data())).toList());
   }
 
   Stream<List<ParentLink>> linksStream({String? waliKelasUid}) {
@@ -511,7 +520,9 @@ class FirebaseService {
             .collection('parent_links')
             .where('waliKelasUid', isEqualTo: waliKelasUid);
     return q.snapshots().map((s) {
-      final list = s.docs.map((d) => ParentLink.fromDoc(d.id, d.data())).toList()
+      final list = s.docs
+          .map((d) => ParentLink.fromDoc(d.id, d.data()))
+          .toList()
         ..sort((a, b) => a.studentName.compareTo(b.studentName));
       return list;
     });
@@ -688,7 +699,8 @@ class FirebaseService {
     );
   }
 
-  Future<void> deleteGrade(String id) => db.collection('grades').doc(id).delete();
+  Future<void> deleteGrade(String id) =>
+      db.collection('grades').doc(id).delete();
 
   Stream<List<Attendance>> attendanceFor(String nis) {
     if (!_ready) return Stream.value(const []);
@@ -714,7 +726,9 @@ class FirebaseService {
       );
     }
     return db.collection('attendance').snapshots().map((s) {
-      final list = s.docs.map((d) => Attendance.fromDoc(d.id, d.data())).toList()
+      final list = s.docs
+          .map((d) => Attendance.fromDoc(d.id, d.data()))
+          .toList()
         ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
       return list;
     });
@@ -735,8 +749,9 @@ class FirebaseService {
       final nis = entry.key;
       // ID menyertakan mapel: dua guru berbeda di kelas yang sama bisa
       // mengabsen di tanggal & pertemuan yang sama tanpa saling menimpa.
-      final ref = db.collection('attendance').doc(
-          '$nis-${_dayKey(tanggal)}-$pertemuan-${_slug(mapel)}');
+      final ref = db
+          .collection('attendance')
+          .doc('$nis-${_dayKey(tanggal)}-$pertemuan-${_slug(mapel)}');
       batch.set(ref, {
         'nis': nis,
         'kelas': kelas,
@@ -794,7 +809,9 @@ class FirebaseService {
       );
     }
     return db.collection('teacher_notes').snapshots().map((s) {
-      final list = s.docs.map((d) => TeacherNote.fromDoc(d.id, d.data())).toList()
+      final list = s.docs
+          .map((d) => TeacherNote.fromDoc(d.id, d.data()))
+          .toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
     });
@@ -833,13 +850,12 @@ class FirebaseService {
     );
   }
 
-  List<Mading> _mapMadings(QuerySnapshot<Map<String, dynamic>> s) => s.docs
-      .map((d) => Mading.fromDoc(d.id, d.data()))
-      .toList()
-    ..sort((a, b) {
-      if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
-      return b.createdAt.compareTo(a.createdAt);
-    });
+  List<Mading> _mapMadings(QuerySnapshot<Map<String, dynamic>> s) =>
+      s.docs.map((d) => Mading.fromDoc(d.id, d.data())).toList()
+        ..sort((a, b) {
+          if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
+          return b.createdAt.compareTo(a.createdAt);
+        });
 
   Future<void> createMading(Mading m) async {
     final ref = db.collection('madings').doc();
@@ -868,7 +884,9 @@ class FirebaseService {
     });
     await notify(
       title: approve ? 'Posting Anda terbit' : 'Posting Anda ditolak',
-      sub: approve ? m.title : '${m.title} — ${reason ?? 'tidak sesuai ketentuan'}',
+      sub: approve
+          ? m.title
+          : '${m.title} — ${reason ?? 'tidak sesuai ketentuan'}',
       emoji: approve ? '📣' : '⚠️',
       type: 'mading',
       toUid: m.ownerUid,
@@ -975,7 +993,9 @@ class FirebaseService {
       q = q.where('waliKelasUid', isEqualTo: waliKelasUid);
     }
     return q.snapshots().map((s) {
-      final list = s.docs.map((d) => Aspiration.fromDoc(d.id, d.data())).toList()
+      final list = s.docs
+          .map((d) => Aspiration.fromDoc(d.id, d.data()))
+          .toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
     });
@@ -1087,8 +1107,10 @@ class FirebaseService {
     });
   }
 
-  Future<void> upsertFacility(Facility f) =>
-      db.collection('facilities').doc(f.id).set(f.toMap(), SetOptions(merge: true));
+  Future<void> upsertFacility(Facility f) => db
+      .collection('facilities')
+      .doc(f.id)
+      .set(f.toMap(), SetOptions(merge: true));
 
   Stream<List<BookingReq>> bookingsStream({String? mineUid}) {
     if (!_ready) return Stream.value(const []);
@@ -1096,7 +1118,9 @@ class FirebaseService {
         ? db.collection('bookings')
         : db.collection('bookings').where('ownerUid', isEqualTo: mineUid);
     return q.snapshots().map((s) {
-      final list = s.docs.map((d) => BookingReq.fromDoc(d.id, d.data())).toList()
+      final list = s.docs
+          .map((d) => BookingReq.fromDoc(d.id, d.data()))
+          .toList()
         ..sort((a, b) => b.date.compareTo(a.date));
       return list;
     });
@@ -1139,17 +1163,17 @@ class FirebaseService {
     if (approve) {
       // Booking yang disetujui otomatis muncul di kalender sekolah.
       await db.collection('agendas').doc().set(AgendaEvent(
-        id: '',
-        title: 'Booking ${b.facilityName}',
-        desc: b.purpose,
-        emoji: '📆',
-        date: b.date,
-        jenis: 'Event Sekolah',
-        ownerUid: b.ownerUid,
-        ownerName: b.by,
-        source: 'booking',
-        bookingId: b.id,
-      ).toMap());
+            id: '',
+            title: 'Booking ${b.facilityName}',
+            desc: b.purpose,
+            emoji: '📆',
+            date: b.date,
+            jenis: 'Event Sekolah',
+            ownerUid: b.ownerUid,
+            ownerName: b.by,
+            source: 'booking',
+            bookingId: b.id,
+          ).toMap());
     }
     await notify(
       title: approve ? 'Booking disetujui' : 'Booking ditolak',
@@ -1185,16 +1209,18 @@ class FirebaseService {
     );
   }
 
-  List<Product> _mapProducts(QuerySnapshot<Map<String, dynamic>> s) => s.docs
-      .map((d) => Product.fromDoc(d.id, d.data()))
-      .toList()
-    ..sort((a, b) => a.name.compareTo(b.name));
+  List<Product> _mapProducts(QuerySnapshot<Map<String, dynamic>> s) =>
+      s.docs.map((d) => Product.fromDoc(d.id, d.data())).toList()
+        ..sort((a, b) => a.name.compareTo(b.name));
 
   Future<void> upsertProduct(Product p) async {
     if (p.id.isEmpty) {
       await db.collection('products').doc().set(p.toMap());
     } else {
-      await db.collection('products').doc(p.id).set(p.toMap(), SetOptions(merge: true));
+      await db
+          .collection('products')
+          .doc(p.id)
+          .set(p.toMap(), SetOptions(merge: true));
     }
   }
 
@@ -1291,7 +1317,7 @@ class FirebaseService {
         'createdAt': DateTime.now().toIso8601String(),
       });
     } catch (e) {
-      debugPrint('notify gagal: $e');
+      if (kDebugMode) debugPrint('notify gagal: $e');
     }
   }
 
@@ -1305,7 +1331,9 @@ class FirebaseService {
   Stream<List<ApprovalLog>> logsStream() {
     if (!_ready) return Stream.value(const []);
     return db.collection('approval_logs').snapshots().map((s) {
-      final list = s.docs.map((d) => ApprovalLog.fromDoc(d.id, d.data())).toList()
+      final list = s.docs
+          .map((d) => ApprovalLog.fromDoc(d.id, d.data()))
+          .toList()
         ..sort((a, b) => b.at.compareTo(a.at));
       return list;
     });
@@ -1331,7 +1359,7 @@ class FirebaseService {
         'at': DateTime.now().toIso8601String(),
       });
     } catch (e) {
-      debugPrint('log gagal: $e');
+      if (kDebugMode) debugPrint('log gagal: $e');
     }
   }
 
@@ -1354,11 +1382,12 @@ class FirebaseService {
 
     // 2) Cadangan: Firebase Storage (dipakai kalau Supabase belum disetel).
     try {
-      final ref = storage.ref('uploads/$uid/$folder/${DateTime.now().millisecondsSinceEpoch}_$filename');
+      final ref = storage.ref(
+          'uploads/$uid/$folder/${DateTime.now().millisecondsSinceEpoch}_$filename');
       await ref.putData(bytes);
       return await ref.getDownloadURL();
     } catch (e) {
-      debugPrint('upload gagal: $e');
+      if (kDebugMode) debugPrint('upload gagal: $e');
       return null;
     }
   }
@@ -1393,27 +1422,36 @@ class FirebaseService {
 
     final batch = db.batch();
     for (final k in kelas) {
-      batch.set(db.collection('classes').doc(k), {
-        'nama': k,
-        'waliKelasUid': '',
-        'waliKelasName': '',
-        'tahunAjaran': _tahunAjaran,
-      }, SetOptions(merge: true));
+      batch.set(
+          db.collection('classes').doc(k),
+          {
+            'nama': k,
+            'waliKelasUid': '',
+            'waliKelasName': '',
+            'tahunAjaran': _tahunAjaran,
+          },
+          SetOptions(merge: true));
     }
     for (final s in siswa) {
-      batch.set(db.collection('students').doc(s.$1), {
-        'name': s.$2,
-        'kelas': s.$3,
-        'tahunAjaran': _tahunAjaran,
-      }, SetOptions(merge: true));
+      batch.set(
+          db.collection('students').doc(s.$1),
+          {
+            'name': s.$2,
+            'kelas': s.$3,
+            'tahunAjaran': _tahunAjaran,
+          },
+          SetOptions(merge: true));
     }
     for (final f in fasilitas) {
-      batch.set(db.collection('facilities').doc(f.$1), {
-        'name': f.$2,
-        'emoji': f.$3,
-        'location': f.$4,
-        'active': true,
-      }, SetOptions(merge: true));
+      batch.set(
+          db.collection('facilities').doc(f.$1),
+          {
+            'name': f.$2,
+            'emoji': f.$3,
+            'location': f.$4,
+            'active': true,
+          },
+          SetOptions(merge: true));
     }
     for (final p in produk) {
       batch.set(db.collection('products').doc(), {
@@ -1425,31 +1463,35 @@ class FirebaseService {
         'active': true,
       });
     }
-    batch.set(db.collection('agendas').doc(), AgendaEvent(
-      id: '',
-      title: 'Rapat wali murid',
-      desc: 'Pembagian rapor tengah semester di aula.',
-      emoji: '📢',
-      date: now.add(const Duration(days: 3)),
-      jenis: 'Event Sekolah',
-      ownerUid: uid,
-      ownerName: Session.name,
-    ).toMap());
-    batch.set(db.collection('madings').doc(), Mading(
-      id: '',
-      title: 'Selamat datang di SekolahKu',
-      body:
-          'Aplikasi resmi sekolah: mading, kalender, nilai, absen, koperasi, dan layanan sekolah dalam satu tempat.',
-      cat: 'Pengumuman',
-      emoji: '🏫',
-      targetType: 'Semua',
-      status: 'Terbit',
-      by: Session.name,
-      ownerUid: uid,
-      pinned: true,
-      createdAt: now,
-      publishedAt: now,
-    ).toMap());
+    batch.set(
+        db.collection('agendas').doc(),
+        AgendaEvent(
+          id: '',
+          title: 'Rapat wali murid',
+          desc: 'Pembagian rapor tengah semester di aula.',
+          emoji: '📢',
+          date: now.add(const Duration(days: 3)),
+          jenis: 'Event Sekolah',
+          ownerUid: uid,
+          ownerName: Session.name,
+        ).toMap());
+    batch.set(
+        db.collection('madings').doc(),
+        Mading(
+          id: '',
+          title: 'Selamat datang di SekolahKu',
+          body:
+              'Aplikasi resmi sekolah: mading, kalender, nilai, absen, koperasi, dan layanan sekolah dalam satu tempat.',
+          cat: 'Pengumuman',
+          emoji: '🏫',
+          targetType: 'Semua',
+          status: 'Terbit',
+          by: Session.name,
+          ownerUid: uid,
+          pinned: true,
+          createdAt: now,
+          publishedAt: now,
+        ).toMap());
     await batch.commit();
   }
 
@@ -1507,7 +1549,7 @@ class FirebaseService {
         }
         await batch.commit();
       } catch (e) {
-        debugPrint('backfill $col dilewati: $e');
+        if (kDebugMode) debugPrint('backfill $col dilewati: $e');
       }
     }
   }

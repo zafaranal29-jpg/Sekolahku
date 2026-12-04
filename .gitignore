@@ -49,3 +49,11 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Berisi email + password seluruh akun demo. JANGAN pernah di-commit:
+# repo ini publik, siapa pun bisa memakainya untuk masuk.
+docs/AKUN SEKOLAHKU.md
+docs/AKUN SEKOLAHKU.pdf
+
+# Bukti audit (screenshot) tetap lokal, tidak perlu masuk repo.
+/audit/

@@ -1,6 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart' hide FirebaseService;
+import 'package:flutter/foundation.dart';
+import 'package:sekolahku/core/galat.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 // `hide Session`: Supabase (gotrue) juga punya kelas `Session`, bentrok
 // dengan Session milik aplikasi.
 import 'package:supabase_flutter/supabase_flutter.dart' hide Session;
@@ -21,7 +24,7 @@ Future<void> main() async {
   try {
     await FirebaseService.i.init();
   } catch (e) {
-    debugPrint('Firebase init error: $e');
+    if (kDebugMode) debugPrint('Firebase init error: $e');
   }
 
   // Login otomatis untuk build verifikasi (nilai hanya masuk lewat
@@ -29,13 +32,22 @@ Future<void> main() async {
   const devEmail = String.fromEnvironment('DEV_EMAIL');
   const devPass = String.fromEnvironment('DEV_PASS');
 
-  if (Firebase.apps.isNotEmpty && devEmail.isEmpty) {
-    // Bootstrap dijalankan SETELAH UI tampil supaya layar tidak blank kalau
-    // jaringan lambat (jangan pernah memblokir runApp dengan request jaringan).
-    // bootstrapAdmin memakai sign-in admin lalu signOut, jadi TIDAK boleh
-    // berjalan bersamaan dengan sesi pengguna.
-    FirebaseService.i.bootstrapAdmin().then((_) {}, onError: (Object e) {
-      debugPrint('bootstrapAdmin error: $e');
+  // Bootstrap akun admin HANYA kalau build memang diberi kredensial lewat
+  // --dart-define (dipakai sekali saat menyiapkan project Firebase baru).
+  // Dulu ini jalan di setiap boot dengan password default yang ikut
+  // ter-compile ke main.dart.js, sehingga siapa pun bisa membacanya dan
+  // sign-in/signOut-nya bisa menendang sesi pengguna yang sedang aktif.
+  const bootEmail = String.fromEnvironment('BOOTSTRAP_ADMIN_EMAIL');
+  const bootPass = String.fromEnvironment('BOOTSTRAP_ADMIN_PASS');
+  if (Firebase.apps.isNotEmpty &&
+      devEmail.isEmpty &&
+      bootEmail.isNotEmpty &&
+      bootPass.isNotEmpty &&
+      FirebaseAuth.instance.currentUser == null) {
+    FirebaseService.i
+        .bootstrapAdmin(email: bootEmail, password: bootPass)
+        .then((_) {}, onError: (Object e) {
+      if (kDebugMode) debugPrint('bootstrapAdmin error: $e');
     });
   }
 
@@ -49,10 +61,13 @@ Future<void> main() async {
         anonKey: SupabaseConfig.anonKey,
       );
     } catch (e) {
-      debugPrint('Supabase init error: $e');
+      if (kDebugMode) debugPrint('Supabase init error: $e');
     }
   } else {
-    debugPrint('Supabase belum dikonfigurasi (isi lib/core/supabase_config.dart)');
+    if (kDebugMode) {
+      debugPrint(
+          'Supabase belum dikonfigurasi (isi lib/core/supabase_config.dart)');
+    }
   }
 
   if (devEmail.isNotEmpty &&
@@ -61,9 +76,9 @@ Future<void> main() async {
       FirebaseAuth.instance.currentUser == null) {
     try {
       await AuthService.i.login(email: devEmail, password: devPass);
-      debugPrint('DEV login: $devEmail');
+      if (kDebugMode) debugPrint('DEV login: $devEmail');
     } catch (e) {
-      debugPrint('DEV login gagal: $e');
+      if (kDebugMode) debugPrint('DEV login gagal: $e');
     }
   }
 
@@ -77,15 +92,31 @@ class SekolahKuApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'SekolahKu',
         debugShowCheckedModeBanner: false,
+        // Tanpa ini, date picker & menu pilih-teks bawaan Material tampil
+        // dalam bahasa Inggris di tengah aplikasi berbahasa Indonesia.
+        locale: const Locale('id'),
+        supportedLocales: const [Locale('id'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
         theme: buildTheme(),
         builder: (c, child) => Container(
             color: kBg,
             alignment: Alignment.center,
             child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460), child: child)),
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: child)),
         // BootGate yang memutuskan: sesi tersimpan -> langsung shell,
         // kalau tidak -> halaman login. Lapisan logo tetap dimainkan dulu.
-        home: const BootGate(),
+        // Nilai AplikasiUlang.versi dipakai tombol "Coba lagi" untuk
+        // membangun ulang seluruh tree (semua stream Firestore disegarkan).
+        home: ValueListenableBuilder<int>(
+          valueListenable: AplikasiUlang.versi,
+          builder: (c, v, _) =>
+              KeyedSubtree(key: ValueKey('boot-$v'), child: const BootGate()),
+        ),
         routes: {
           '/auth': (_) => const AuthScreen(),
           '/home': (_) => const RoleGate(),
