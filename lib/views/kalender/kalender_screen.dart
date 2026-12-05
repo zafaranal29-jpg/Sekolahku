@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:sekolahku/core/theme.dart';
+import 'package:sekolahku/core/validasi.dart';
 import 'package:sekolahku/models/content.dart';
 import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/session.dart';
@@ -284,13 +285,14 @@ class AgendaForm extends StatefulWidget {
 class _AgendaFormState extends State<AgendaForm> {
   final title = TextEditingController();
   final desc = TextEditingController();
+  final _cJudul = Kolom('Judul agenda');
   DateTime date = DateTime.now().add(const Duration(days: 1));
   String jenis = 'Akademik';
   String? kelas;
 
   @override
   Widget build(BuildContext c) => AppPage('Tambah agenda', [
-        Field('Judul agenda', controller: title),
+        Field('Judul agenda', controller: title, kolom: _cJudul),
         Field('Keterangan', controller: desc, maxLines: 3),
         Card2(
           onTap: _pickDate,
@@ -343,8 +345,10 @@ class _AgendaFormState extends State<AgendaForm> {
         ],
         const SizedBox(height: 10),
         Btn('Simpan agenda', () async {
-          if (title.text.trim().isEmpty) {
-            toast(c, 'Judul wajib diisi');
+          final salah = periksa(
+              {_cJudul: salahWajib(title.text, 'Judul agenda', min: 3)});
+          if (!salah.cocok) {
+            toast(c, salah.pesan);
             return;
           }
           await FirebaseService.i.addAgenda(AgendaEvent(

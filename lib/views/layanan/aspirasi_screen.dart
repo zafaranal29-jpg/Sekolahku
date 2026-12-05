@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
+import 'package:sekolahku/core/validasi.dart';
 import 'package:sekolahku/models/layanan.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
@@ -161,13 +162,17 @@ class AspirasiForm extends StatefulWidget {
 
 class _AspirasiFormState extends State<AspirasiForm> {
   final body = TextEditingController();
+  final _cIsi = Kolom('Isi aspirasi');
   bool anon = false;
   bool busy = false;
 
   @override
   Widget build(BuildContext c) => AppPage('Tulis aspirasi', [
         Field('Isi laporan / aspirasi',
-            controller: body, maxLines: 5, icon: Icons.edit_note_rounded),
+            controller: body,
+            maxLines: 5,
+            icon: Icons.edit_note_rounded,
+            kolom: _cIsi),
         Card2(
           child: Row(children: [
             IconTile(
@@ -199,8 +204,9 @@ class _AspirasiFormState extends State<AspirasiForm> {
       ]);
 
   Future<void> _save() async {
-    if (body.text.trim().isEmpty) {
-      toast(context, 'Isi aspirasi wajib diisi');
+    final salah = periksa({_cIsi: salahWajib(body.text, 'Isi aspirasi', min: 10)});
+    if (!salah.cocok) {
+      toast(context, salah.pesan);
       return;
     }
     setState(() => busy = true);

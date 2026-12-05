@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
+import 'package:sekolahku/core/validasi.dart';
 import 'package:sekolahku/models/layanan.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
@@ -151,15 +152,20 @@ class PengaduanForm extends StatefulWidget {
 class _PengaduanFormState extends State<PengaduanForm> {
   final loc = TextEditingController();
   final desc = TextEditingController();
+  final _cLokasi = Kolom('Lokasi / fasilitas');
+  final _cMasalah = Kolom('Deskripsi masalah');
   String? imageUrl;
   bool busy = false;
 
   @override
   Widget build(BuildContext c) => AppPage('Buat pengaduan', [
         Field('Lokasi / fasilitas',
-            controller: loc, icon: Icons.place_outlined),
+            controller: loc, icon: Icons.place_outlined, kolom: _cLokasi),
         Field('Deskripsi masalah',
-            controller: desc, maxLines: 4, icon: Icons.notes_rounded),
+            controller: desc,
+            maxLines: 4,
+            icon: Icons.notes_rounded,
+            kolom: _cMasalah),
         const SizedBox(height: 6),
         const Text('FOTO (OPSIONAL)', style: kMicro),
         const SizedBox(height: 8),
@@ -172,8 +178,12 @@ class _PengaduanFormState extends State<PengaduanForm> {
       ]);
 
   Future<void> _save() async {
-    if (loc.text.trim().isEmpty || desc.text.trim().isEmpty) {
-      toast(context, 'Lokasi dan deskripsi wajib diisi');
+    final salah = periksa({
+      _cLokasi: salahWajib(loc.text, 'Lokasi / fasilitas', min: 2),
+      _cMasalah: salahWajib(desc.text, 'Deskripsi masalah', min: 10),
+    });
+    if (!salah.cocok) {
+      toast(context, salah.pesan);
       return;
     }
     setState(() => busy = true);

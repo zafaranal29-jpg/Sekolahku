@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
+import 'package:sekolahku/core/validasi.dart';
 import 'package:sekolahku/models/layanan.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
@@ -248,6 +249,7 @@ class _LfFormState extends State<LfForm> {
   final name = TextEditingController();
   final desc = TextEditingController();
   final where = TextEditingController();
+  final _cNama = Kolom('Nama barang');
   String kind = 'Hilang';
   DateTime when = DateTime.now();
   String? imageUrl;
@@ -258,7 +260,7 @@ class _LfFormState extends State<LfForm> {
         Chips(const ['Hilang', 'Ditemukan'], kind == 'Hilang' ? 0 : 1,
             (i) => setState(() => kind = i == 0 ? 'Hilang' : 'Ditemukan')),
         Field('Nama barang',
-            controller: name, icon: Icons.inventory_2_outlined),
+            controller: name, icon: Icons.inventory_2_outlined, kolom: _cNama),
         Field('Ciri-ciri / keterangan',
             controller: desc, maxLines: 3, icon: Icons.notes_rounded),
         Field('Lokasi', controller: where, icon: Icons.place_outlined),
@@ -304,8 +306,9 @@ class _LfFormState extends State<LfForm> {
   }
 
   Future<void> _save() async {
-    if (name.text.trim().isEmpty) {
-      toast(context, 'Nama barang wajib diisi');
+    final salah = periksa({_cNama: salahWajib(name.text, 'Nama barang', min: 3)});
+    if (!salah.cocok) {
+      toast(context, salah.pesan);
       return;
     }
     setState(() => busy = true);

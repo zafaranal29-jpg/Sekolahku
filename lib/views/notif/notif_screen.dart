@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
+import 'package:sekolahku/core/validasi.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/notif.dart';
 import 'package:sekolahku/models/session.dart';
@@ -132,6 +133,10 @@ class NotifScreen extends StatelessWidget {
     final judul = TextEditingController();
     final isi = TextEditingController();
     String? kelas;
+    // Tanda merah + getar hanya untuk kolom yang benar-benar kosong.
+    final cKelas = Kolom('Kelas');
+    final cJudul = Kolom('Judul');
+    final cPesan = Kolom('Pesan');
     var busy = false;
     await showModalBottomSheet(
       context: c,
@@ -170,30 +175,60 @@ class NotifScreen extends StatelessWidget {
                       return GalatMuatan.dari(snap.error);
                     }
                     final items = (snap.data ?? []).map((e) => e.nama).toList();
-                    return DropdownButtonFormField<String>(
-                      initialValue: kelas,
-                      decoration: const InputDecoration(labelText: 'Kelas'),
-                      items: [
-                        for (final k in items)
-                          DropdownMenuItem(value: k, child: Text(k)),
-                      ],
-                      onChanged: (v) => setSheet(() => kelas = v),
+                    return TandaKolom(
+                      kolom: cKelas,
+                      child: DropdownButtonFormField<String>(
+                        initialValue: kelas,
+                        decoration: InputDecoration(
+                          labelText: 'Kelas',
+                          errorText: cKelas.salah ? cKelas.pesan : null,
+                          errorStyle: const TextStyle(
+                              color: kRed,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600),
+                          errorBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(kRField),
+                              borderSide:
+                                  const BorderSide(color: kRed, width: 1.4)),
+                          focusedErrorBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(kRField),
+                              borderSide:
+                                  const BorderSide(color: kRed, width: 1.6)),
+                        ),
+                        items: [
+                          for (final k in items)
+                            DropdownMenuItem(value: k, child: Text(k)),
+                        ],
+                        onChanged: (v) {
+                          cKelas.bersih();
+                          setSheet(() => kelas = v);
+                        },
+                      ),
                     );
                   },
                 ),
                 const SizedBox(height: 10),
-                Field('Judul', controller: judul, icon: Icons.title_rounded),
+                Field('Judul',
+                    controller: judul,
+                    icon: Icons.title_rounded,
+                    kolom: cJudul),
                 Field('Pesan',
-                    controller: isi, maxLines: 4, icon: Icons.notes_rounded),
+                    controller: isi,
+                    maxLines: 4,
+                    icon: Icons.notes_rounded,
+                    kolom: cPesan),
                 Btn(
                     busy ? 'Mengirim...' : 'Kirim notifikasi',
                     busy
                         ? null
                         : () async {
-                            if (kelas == null ||
-                                judul.text.trim().isEmpty ||
-                                isi.text.trim().isEmpty) {
-                              toast(sheet, 'Lengkapi kelas, judul, dan pesan');
+                            final salah = periksa({
+                              cKelas: kelas == null ? 'Pilih kelas dulu' : null,
+                              cJudul: salahWajib(judul.text, 'Judul', min: 3),
+                              cPesan: salahWajib(isi.text, 'Pesan', min: 5),
+                            });
+                            if (!salah.cocok) {
+                              toast(sheet, salah.pesan);
                               return;
                             }
                             setSheet(() => busy = true);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
+import 'package:sekolahku/core/validasi.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
@@ -212,6 +213,9 @@ class CatatanForm extends StatefulWidget {
 
 class _CatatanFormState extends State<CatatanForm> {
   final text = TextEditingController();
+  final _cSiswa = Kolom('Siswa');
+  final _cKelas = Kolom('Kelas');
+  final _cCatatan = Kolom('Catatan');
   String? kelas;
   String? nis;
   String visibility = 'internal';
@@ -264,7 +268,7 @@ class _CatatanFormState extends State<CatatanForm> {
             ]);
           },
         ),
-        Field('Catatan', controller: text, maxLines: 4),
+        Field('Catatan', controller: text, maxLines: 4, kolom: _cCatatan),
         const Text('Visibilitas',
             style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
         const SizedBox(height: 6),
@@ -300,8 +304,13 @@ class _CatatanFormState extends State<CatatanForm> {
       ]);
 
   Future<void> _save() async {
-    if (nis == null || kelas == null || text.text.trim().isEmpty) {
-      toast(context, 'Lengkapi siswa dan isi catatan');
+    final salah = periksa({
+      _cSiswa: nis == null ? 'Pilih siswa dulu' : null,
+      _cKelas: kelas == null ? 'Pilih kelas' : null,
+      _cCatatan: salahWajib(text.text, 'Catatan', min: 5),
+    });
+    if (!salah.cocok) {
+      toast(context, salah.pesan);
       return;
     }
     setState(() => busy = true);

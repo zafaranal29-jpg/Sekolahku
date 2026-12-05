@@ -7,6 +7,8 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:sekolahku/core/koneksi.dart';
+import 'package:sekolahku/core/stream_ulang.dart';
+import 'package:sekolahku/core/validasi.dart';
 import 'package:sekolahku/core/pesanan_stok.dart';
 import 'package:sekolahku/firebase_options.dart';
 import 'package:sekolahku/models/academic.dart';
@@ -118,6 +120,9 @@ class FirebaseService {
     required String studentName,
     required String kelas,
   }) async {
+    final galatEmail = salahEmail(email);
+    if (galatEmail != null) throw Exception(galatEmail);
+
     final cred = await auth.createUserWithEmailAndPassword(
       email: email.trim(),
       password: password,
@@ -165,6 +170,11 @@ class FirebaseService {
     String? waliKelas,
     String? phone,
   }) async {
+    // Aturan akun SekolahKu: semua akun memakai email sekolah. Ditegakkan di
+    // lapisan data supaya pemanggil mana pun (admin, seed, skrip) tetap aman.
+    final galatEmail = salahEmail(email);
+    if (galatEmail != null) throw Exception(galatEmail);
+
     FirebaseApp app;
     try {
       app = Firebase.app('provisioning');
@@ -866,10 +876,12 @@ class FirebaseService {
 
   Stream<List<Mading>> madingsStream() {
     if (!_ready) return Stream.value(const []);
-    return _firstThenLive(
-      () async => _mapMadings(await db.collection('madings').get()),
-      db.collection('madings').snapshots().tapKoneksi().map(_mapMadings),
-    );
+    // Dibungkus aliranUlang: elemen daftar bisa dibuang & dibangun lagi saat
+    // digulir, dan stream Firestore sekali pakai (lihat core/stream_ulang.dart).
+    return aliranUlang(() => _firstThenLive(
+          () async => _mapMadings(await db.collection('madings').get()),
+          db.collection('madings').snapshots().tapKoneksi().map(_mapMadings),
+        ));
   }
 
   List<Mading> _mapMadings(QuerySnapshot<Map<String, dynamic>> s) =>
@@ -930,10 +942,12 @@ class FirebaseService {
 
   Stream<List<AgendaEvent>> agendasStream() {
     if (!_ready) return Stream.value(const []);
-    return _firstThenLive(
-      () async => _mapAgendas(await db.collection('agendas').get()),
-      db.collection('agendas').snapshots().tapKoneksi().map(_mapAgendas),
-    );
+    // Kalender punya dua StreamBuilder di satu halaman; tanpa pembungkus ini
+    // gulir jauh lalu balik membuat halaman jadi kotak galat abu-abu.
+    return aliranUlang(() => _firstThenLive(
+          () async => _mapAgendas(await db.collection('agendas').get()),
+          db.collection('agendas').snapshots().tapKoneksi().map(_mapAgendas),
+        ));
   }
 
   /// Data awal pernah ter-seed dua kali sehingga ada dua dokumen agenda dengan
@@ -1227,10 +1241,10 @@ class FirebaseService {
     if (!_ready) return Stream.value(const []);
     final col = db.collection('products');
     final q = all ? col : col.where('active', isEqualTo: true);
-    return _firstThenLive(
-      () async => _mapProducts(await q.get()),
-      q.snapshots().tapKoneksi().map(_mapProducts),
-    );
+    return aliranUlang(() => _firstThenLive(
+          () async => _mapProducts(await q.get()),
+          q.snapshots().tapKoneksi().map(_mapProducts),
+        ));
   }
 
   List<Product> _mapProducts(QuerySnapshot<Map<String, dynamic>> s) =>

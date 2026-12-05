@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
+import 'package:sekolahku/core/galat.dart';
+import 'package:sekolahku/core/koneksi.dart';
+import 'package:sekolahku/core/validasi.dart';
 import 'package:sekolahku/services/auth_service.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 import 'package:sekolahku/views/home/logo_reveal.dart';
@@ -34,6 +37,38 @@ class _AuthScreenState extends State<AuthScreen> {
   final studentName = TextEditingController();
   String? kelas;
 
+  // Validasi per kolom: hanya kolom yang salah yang jadi merah + bergetar.
+  final _cEmail = Kolom('Email sekolah');
+  final _cSandi = Kolom('Kata sandi');
+  final _cNama = Kolom('Nama lengkap');
+  final _cHp = Kolom('Nomor HP / WhatsApp');
+  final _cNamaAnak = Kolom('Nama anak');
+  final _cNis = Kolom('NIS anak');
+  final _cKelas = Kolom('Kelas anak');
+
+  /// Galat dari sistem (bukan salah satu kolom), mis. akun belum diverifikasi.
+  /// Tampil sebagai panel merah di atas form.
+  String? galat;
+
+  /// Pindah antara Masuk dan Daftar sekaligus membersihkan tanda merah.
+  void _gantiMode(bool mauLogin) {
+    setState(() {
+      login = mauLogin;
+      galat = null;
+      for (final k in [
+        _cEmail,
+        _cSandi,
+        _cNama,
+        _cHp,
+        _cNamaAnak,
+        _cNis,
+        _cKelas
+      ]) {
+        k.bersih();
+      }
+    });
+  }
+
   @override
   void dispose() {
     for (final c in [email, pass, name, phone, nis, studentName]) {
@@ -44,18 +79,26 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> submit() async {
     FocusScope.of(context).unfocus();
-    if (email.text.trim().isEmpty || pass.text.isEmpty) {
-      toast(context, 'Email dan password wajib diisi');
+    if (galat != null) setState(() => galat = null);
+
+    // Tiap kolom diperiksa sendiri-sendiri: yang salah jadi merah + bergetar,
+    // yang sudah benar tidak ikut disalahkan (dulu semua ditolak dengan satu
+    // pesan "Lengkapi data pendaftaran wali murid" tanpa menunjuk kolomnya).
+    final salah = periksa({
+      _cEmail: salahEmail(email.text),
+      _cSandi: salahSandi(pass.text),
+      if (!login) _cNama: salahWajib(name.text, 'Nama lengkap', min: 3),
+      if (!login) _cHp: salahHp(phone.text),
+      if (!login)
+        _cNamaAnak: salahWajib(studentName.text, 'Nama anak', min: 3),
+      if (!login) _cNis: salahWajib(nis.text, 'NIS anak', min: 4),
+      if (!login) _cKelas: kelas == null ? 'Pilih kelas anak' : null,
+    });
+    if (!salah.cocok) {
+      toast(context, salah.pesan);
       return;
     }
-    if (!login &&
-        (name.text.trim().isEmpty ||
-            nis.text.trim().isEmpty ||
-            studentName.text.trim().isEmpty ||
-            (kelas ?? '').isEmpty)) {
-      toast(context, 'Lengkapi data pendaftaran wali murid');
-      return;
-    }
+
     setState(() => busy = true);
     try {
       if (login) {
@@ -86,10 +129,50 @@ class _AuthScreenState extends State<AuthScreen> {
             'Pendaftaran terkirim. Wali kelas akan menyetujui akun & tautan anak Anda.');
       }
     } catch (e) {
-      if (mounted) toast(context, _friendly(e));
+      if (mounted) _tanganiGalat(e);
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  /// Galat dari Firebase dipetakan ke kolom yang bersangkutan; kalau kolomnya
+  /// tidak bisa dipastikan, tampil sebagai panel di atas form.
+  void _tanganiGalat(Object e) {
+    final m = e.toString();
+    if (m.contains('email-already-in-use')) {
+      _cEmail.tandai('Email ini sudah terdaftar — coba Masuk memakai email ini');
+      return toast(context, _cEmail.pesan!);
+    }
+    if (m.contains('weak-password')) {
+      _cSandi.tandai('Kata sandi minimal $kMinSandi karakter');
+      return toast(context, _cSandi.pesan!);
+    }
+    if (m.contains('invalid-email')) {
+      _cEmail.tandai('Format email belum benar');
+      return toast(context, _cEmail.pesan!);
+    }
+    if (m.contains('invalid-credential') ||
+        m.contains('wrong-password') ||
+        m.contains('user-not-found')) {
+      // Firebase sengaja tidak memberi tahu mana yang salah, jadi keduanya
+      // ditandai: pengguna tahu pasangan ini yang perlu diperiksa.
+      _cEmail.tandai('Email atau kata sandi salah');
+      _cSandi.tandai('Email atau kata sandi salah');
+      setState(() => galat =
+          'Email atau kata sandi salah. Kalau lupa, minta reset ke admin sekolah.');
+      return;
+    }
+    if (m.contains('belum disetujui')) {
+      setState(() => galat =
+          'Akun ini belum disetujui wali kelas / admin sekolah. Hubungi wali kelas Anda.');
+      return;
+    }
+    if (m.contains('permission-denied')) {
+      setState(() => galat =
+          'Pendaftaran ditolak server. Coba lagi sebentar lagi atau hubungi admin sekolah.');
+      return;
+    }
+    setState(() => galat = _friendly(e));
   }
 
   String _friendly(Object e) {
@@ -195,7 +278,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   fontSize: 25, fontWeight: FontWeight.w800, height: 1.2)),
           const SizedBox(height: 8),
           const Text(
-            'Pantau kehadiran, nilai, dan informasi sekolah dengan mudah dan aman.',
+            'Komunikasi dan administrasi sekolah.',
             textAlign: TextAlign.center,
             style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.55),
           ),
@@ -203,12 +286,15 @@ class _AuthScreenState extends State<AuthScreen> {
           Card2(
             padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
             child: Column(children: [
+              if (galat != null) PanelGalat(galat!),
               Field(
-                'Email / NIS / NIP',
+                // Akun SekolahKu memakai email sekolah, bukan NIS/NIP.
+                'Email sekolah',
                 controller: email,
-                icon: Icons.person_outline_rounded,
-                hint: 'Contoh: 12345678 atau nama@email',
+                icon: Icons.mail_outline_rounded,
+                hint: 'nama@$kDomainSekolah',
                 keyboardType: TextInputType.emailAddress,
+                kolom: _cEmail,
               ),
               Field(
                 'Kata sandi',
@@ -216,6 +302,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 icon: Icons.lock_outline_rounded,
                 hint: 'Masukkan kata sandi Anda',
                 obscure: hide,
+                kolom: _cSandi,
                 labelAction: GestureDetector(
                   onTap: _lupaSandi,
                   child: const Text('Lupa kata sandi?',
@@ -241,7 +328,7 @@ class _AuthScreenState extends State<AuthScreen> {
               SizedBox(
                 height: 50,
                 child: OutlinedButton.icon(
-                  onPressed: () => setState(() => login = false),
+                  onPressed: () => _gantiMode(false),
                   icon: const Icon(Icons.people_outline_rounded, size: 18),
                   label: const Text('Daftar sebagai Wali Murid',
                       style:
@@ -275,7 +362,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   side: const BorderSide(color: kLine)),
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
-                onTap: () => setState(() => login = true),
+                onTap: () => _gantiMode(true),
                 child: const SizedBox(
                     width: 38,
                     height: 38,
@@ -303,25 +390,30 @@ class _AuthScreenState extends State<AuthScreen> {
           Card2(
             padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
             child: Column(children: [
+              if (galat != null) PanelGalat(galat!),
               Field('Nama lengkap',
                   controller: name,
                   icon: Icons.badge_outlined,
-                  hint: 'Sesuai akta / kartu keluarga'),
+                  hint: 'Sesuai akta / kartu keluarga',
+                  kolom: _cNama),
               Field('Nomor HP / WhatsApp',
                   controller: phone,
                   icon: Icons.phone_outlined,
                   hint: '08xxxxxxxxxx',
-                  keyboardType: TextInputType.phone),
-              Field('Email',
+                  keyboardType: TextInputType.phone,
+                  kolom: _cHp),
+              Field('Email sekolah',
                   controller: email,
                   icon: Icons.mail_outline_rounded,
-                  hint: 'nama@email.com',
-                  keyboardType: TextInputType.emailAddress),
+                  hint: 'nama@$kDomainSekolah',
+                  keyboardType: TextInputType.emailAddress,
+                  kolom: _cEmail),
               Field('Kata sandi',
                   controller: pass,
                   icon: Icons.lock_outline_rounded,
-                  hint: 'Minimal 6 karakter',
+                  hint: 'Minimal $kMinSandi karakter',
                   obscure: hide,
+                  kolom: _cSandi,
                   suffix: IconButton(
                     icon: Icon(
                         hide
@@ -341,15 +433,21 @@ class _AuthScreenState extends State<AuthScreen> {
               Field('Nama anak',
                   controller: studentName,
                   icon: Icons.school_outlined,
-                  hint: 'Sesuai data sekolah'),
+                  hint: 'Sesuai data sekolah',
+                  kolom: _cNamaAnak),
               Field('NIS anak',
                   controller: nis,
                   icon: Icons.numbers_rounded,
                   hint: 'Contoh: 2526001',
-                  keyboardType: TextInputType.number),
+                  keyboardType: TextInputType.number,
+                  kolom: _cNis),
               _KelasPicker(
                 value: kelas,
-                onChanged: (v) => setState(() => kelas = v),
+                kolom: _cKelas,
+                onChanged: (v) {
+                  _cKelas.bersih();
+                  setState(() => kelas = v);
+                },
               ),
               const SizedBox(height: 6),
               const _NoteRow(
@@ -361,7 +459,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   icon: Icons.arrow_forward_rounded),
               const SizedBox(height: 2),
               TextButton(
-                onPressed: () => setState(() => login = true),
+                onPressed: () => _gantiMode(true),
                 child: const Text('Sudah punya akun? Masuk',
                     style: TextStyle(
                         color: kPrimary,
@@ -374,36 +472,40 @@ class _AuthScreenState extends State<AuthScreen> {
       );
 }
 
-/// Logo sekolah: kotak putih membulat dengan monogram navy.
+/// Logo sekolah: kartu putih membulat berisi lambang sekolah.
+///
+/// Lambang diperbesar (permintaan pengguna: "logonya kurang besar dan kurang
+/// kelihatan") dan berkas `assets/logo.png` sudah dibersihkan dari bingkai
+/// mockup-nya (latar transparan), jadi lambang mengisi penuh kartu.
 class _LogoMark extends StatelessWidget {
   const _LogoMark();
   @override
   Widget build(BuildContext c) => Center(
         child: Column(children: [
           Container(
-            width: 76,
-            height: 76,
-            padding: const EdgeInsets.all(11),
+            width: 168,
+            height: 168,
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
                 color: kSurface,
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: kLine),
+                borderRadius: BorderRadius.circular(44),
+                border: Border.all(color: kLine, width: 1.4),
                 boxShadow: [
                   BoxShadow(
-                      color: kPrimary.withValues(alpha: .10),
-                      blurRadius: 18,
-                      offset: const Offset(0, 8))
+                      color: kPrimary.withValues(alpha: .20),
+                      blurRadius: 30,
+                      offset: const Offset(0, 14))
                 ]),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(30),
               child: Image.asset('assets/logo.png', fit: BoxFit.contain),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           const Text('SEKOLAHKU',
               style: TextStyle(
-                  fontSize: 11,
-                  letterSpacing: 2.4,
+                  fontSize: 14,
+                  letterSpacing: 3.6,
                   fontWeight: FontWeight.w800,
                   color: kPrimary)),
         ]),
@@ -454,15 +556,17 @@ class _NoteRow extends StatelessWidget {
 class _KelasPicker extends StatelessWidget {
   final String? value;
   final ValueChanged<String?> onChanged;
-  const _KelasPicker({required this.value, required this.onChanged});
+
+  /// Kolom validasi: kelas yang belum dipilih ikut merah + bergetar.
+  final Kolom? kolom;
+
+  const _KelasPicker(
+      {required this.value, required this.onChanged, this.kolom});
 
   @override
   Widget build(BuildContext c) => StreamBuilder<List<SchoolClass>>(
         stream: FirebaseService.i.classesStream(),
         builder: (c, snap) {
-          if (snap.hasError) {
-            return GalatMuatan.dari(snap.error);
-          }
           final items = (snap.data ?? [])
               .map((e) => e.nama)
               .where((e) => e.isNotEmpty)
@@ -470,22 +574,63 @@ class _KelasPicker extends StatelessWidget {
           // Tanpa kelas di Firestore, dropdown dibiarkan kosong + petunjuk
           // (jangan pakai daftar kelas karangan).
           final current = items.contains(value) ? value : null;
-          return Padding(
+          if (snap.hasError) {
+            // Form pendaftaran dibuka tanpa login: kalau daftar kelas ditolak
+            // server, pengguna diberi tahu di sini — bukan panel gembok besar
+            // yang menutupi seluruh formulir.
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('KELAS ANAK', style: kMicro),
+                    const SizedBox(height: 6),
+                    Text(pesanGalat(snap.error),
+                        style: const TextStyle(
+                            color: kRed, fontSize: 11.5, height: 1.4)),
+                    const SizedBox(height: 6),
+                    TextButton.icon(
+                      onPressed: Segarkan.mulai,
+                      icon: const Icon(Icons.refresh_rounded, size: 16),
+                      label: const Text('Coba muat ulang daftar kelas',
+                          style: TextStyle(fontSize: 12)),
+                      style: TextButton.styleFrom(
+                          foregroundColor: kPrimary,
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                    ),
+                  ]),
+            );
+          }
+          final salah = kolom?.salah ?? false;
+          final isi = Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('KELAS ANAK', style: kMicro),
+              Text('KELAS ANAK', style: salah ? kMicro.copyWith(color: kRed) : kMicro),
               const SizedBox(height: 6),
               DropdownButtonFormField<String>(
                 initialValue: current,
                 isExpanded: true,
                 style: const TextStyle(
                     fontSize: 13.5, fontWeight: FontWeight.w500, color: kInk),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   hintText: 'Pilih kelas',
                   isDense: true,
+                  fillColor: salah ? kRedBg : kField,
+                  errorText: salah ? kolom?.pesan : null,
+                  errorStyle: const TextStyle(
+                      color: kRed, fontSize: 11.5, fontWeight: FontWeight.w600),
+                  errorMaxLines: 2,
+                  errorBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(kRField),
+                      borderSide: const BorderSide(color: kRed, width: 1.4)),
+                  focusedErrorBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(kRField),
+                      borderSide: const BorderSide(color: kRed, width: 1.6)),
                   contentPadding:
-                      EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
                 ),
                 items: [
                   for (final k in items)
@@ -494,6 +639,12 @@ class _KelasPicker extends StatelessWidget {
                 onChanged: onChanged,
               ),
             ]),
+          );
+          final k = kolom;
+          if (k == null) return isi;
+          return ListenableBuilder(
+            listenable: k,
+            builder: (c, _) => KolomGetar(kolom: k, child: isi),
           );
         },
       );

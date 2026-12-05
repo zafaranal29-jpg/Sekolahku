@@ -95,8 +95,12 @@ service cloud.firestore {
     }
 
     // ---------------- classes ----------------
+    // Daftar kelas boleh dibaca siapa saja (termasuk pengunjung yang belum
+    // punya akun): form "Daftar Wali Murid" butuh daftar kelas SEBELUM akun
+    // dibuat. Dulu ditolak → dropdown kelas kosong dan pendaftaran mustahil
+    // diselesaikan. Isinya hanya nama kelas, bukan data pribadi.
     match /classes/{kelas} {
-      allow read: if iAmActive();
+      allow read: if true;
       allow create, update, delete: if iAmAdmin();
     }
 
@@ -114,8 +118,17 @@ service cloud.firestore {
 
     // ---------------- parent_links ----------------
     match /parent_links/{nis} {
+      // Wali yang baru mendaftar belum aktif, jadi iAmWali() masih false —
+      // dulu pengajuan tautan anaknya ditolak server sehingga pendaftaran
+      // selalu gagal di langkah terakhir. Sekarang pengajuan boleh dibuat
+      // oleh pemiliknya sendiri asalkan statusnya masih "Menunggu".
+      function pengajuanSendiri() {
+        return signedIn()
+          && request.resource.data.get('parentUid', '') == request.auth.uid
+          && request.resource.data.get('status', '') == 'Menunggu';
+      }
       allow create: if signedIn() && (
-        iAmAdmin()
+        iAmAdmin() || pengajuanSendiri()
         || (iAmWali() && request.resource.data.get('parentUid', '') == request.auth.uid)
       );
       allow read: if iAmActive() && (

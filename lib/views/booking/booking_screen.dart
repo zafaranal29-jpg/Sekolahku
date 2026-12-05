@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
+import 'package:sekolahku/core/validasi.dart';
 import 'package:sekolahku/models/layanan.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
@@ -177,6 +178,8 @@ class BookingForm extends StatefulWidget {
 
 class _BookingFormState extends State<BookingForm> {
   final purpose = TextEditingController();
+  final _cFasilitas = Kolom('Fasilitas');
+  final _cKeperluan = Kolom('Keperluan');
   String? facilityId;
   DateTime date = DateTime.now().add(const Duration(days: 1));
   String start = '08:00';
@@ -268,7 +271,8 @@ class _BookingFormState extends State<BookingForm> {
           ),
         ]),
         const SizedBox(height: 10),
-        Field('Keperluan', controller: purpose, maxLines: 3),
+        Field('Keperluan',
+            controller: purpose, maxLines: 3, kolom: _cKeperluan),
         const SizedBox(height: 6),
         Btn(busy ? 'Mengirim...' : 'Kirim pengajuan', busy ? null : _save),
       ]);
@@ -284,8 +288,12 @@ class _BookingFormState extends State<BookingForm> {
   }
 
   Future<void> _save() async {
-    if (facilityId == null || purpose.text.trim().isEmpty) {
-      toast(context, 'Pilih fasilitas dan isi keperluan');
+    final salah = periksa({
+      _cFasilitas: facilityId == null ? 'Pilih fasilitas dulu' : null,
+      _cKeperluan: salahWajib(purpose.text, 'Keperluan', min: 5),
+    });
+    if (!salah.cocok) {
+      toast(context, salah.pesan);
       return;
     }
     if (start.compareTo(end) >= 0) {

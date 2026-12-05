@@ -7,6 +7,7 @@ import 'package:flutter/material.dart' hide Page;
 import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/koneksi.dart';
 import 'package:sekolahku/core/theme.dart';
+import 'package:sekolahku/core/validasi.dart';
 import 'package:sekolahku/widgets/animations.dart';
 
 class GCard extends StatelessWidget {
@@ -324,6 +325,15 @@ class Field extends StatelessWidget {
   final Widget? labelAction;
   final void Function(String)? onChanged;
   final TextInputType? keyboardType;
+
+  /// Kolom validasi. Kalau diisi, kolom ini bisa ditandai merah + bergetar
+  /// (lihat `core/validasi.dart`) tanpa membuat kolom lain ikut merah.
+  final Kolom? kolom;
+
+  /// Dijalankan tiap isi berubah — dipakai layar yang perlu menghitung ulang
+  /// sesuatu saat pengguna mengetik.
+  final VoidCallback? onKetik;
+
   const Field(this.label,
       {super.key,
       this.controller,
@@ -334,13 +344,27 @@ class Field extends StatelessWidget {
       this.hint,
       this.labelAction,
       this.onChanged,
-      this.keyboardType});
+      this.keyboardType,
+      this.kolom,
+      this.onKetik});
+
   @override
-  Widget build(BuildContext c) => Padding(
+  Widget build(BuildContext c) {
+    final k = kolom;
+    if (k == null) return _isi(c, false);
+    return ListenableBuilder(
+      listenable: k,
+      builder: (c, _) => KolomGetar(kolom: k, child: _isi(c, k.salah)),
+    );
+  }
+
+  Widget _isi(BuildContext c, bool salah) => Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Text(label.toUpperCase(), style: kMicro)),
+          Expanded(
+              child: Text(label.toUpperCase(),
+                  style: salah ? kMicro.copyWith(color: kRed) : kMicro)),
           if (labelAction != null) labelAction!,
         ]),
         const SizedBox(height: 6),
@@ -348,19 +372,161 @@ class Field extends StatelessWidget {
             controller: controller,
             obscureText: obscure,
             maxLines: maxLines,
-            onChanged: onChanged,
             keyboardType: keyboardType,
+            onChanged: (v) {
+              // Kolom yang sudah merah langsung bersih begitu isinya diperbaiki.
+              if (salah) kolom?.bersih();
+              onChanged?.call(v);
+              onKetik?.call();
+            },
             style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
             decoration: InputDecoration(
                 hintText: hint,
-                fillColor: kField,
-                prefixIcon:
-                    icon == null ? null : Icon(icon, size: 18, color: kMuted),
+                fillColor: salah ? kRedBg : kField,
+                prefixIcon: icon == null
+                    ? null
+                    : Icon(icon, size: 18, color: salah ? kRed : kMuted),
                 suffixIcon: suffix,
                 isDense: true,
+                errorText: salah ? kolom?.pesan : null,
+                errorStyle: const TextStyle(
+                    color: kRed, fontSize: 11.5, fontWeight: FontWeight.w600),
+                errorMaxLines: 2,
+                errorBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(kRField),
+                    borderSide: const BorderSide(color: kRed, width: 1.4)),
+                focusedErrorBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(kRField),
+                    borderSide: const BorderSide(color: kRed, width: 1.6)),
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 15))),
       ]));
+}
+
+/// Membungkus satu kolom form supaya bergetar saat ditandai salah.
+///
+/// Getaran cuma isyarat sesaat: begitu animasinya selesai, lapisan Transform
+/// dilepas. Kalau dibiarkan terpasang di atas konten yang digulir, Flutter Web
+/// suka meninggalkan area abu-abu.
+class KolomGetar extends StatefulWidget {
+  const KolomGetar({super.key, required this.kolom, required this.child});
+
+  final Kolom kolom;
+  final Widget child;
+
+  @override
+  State<KolomGetar> createState() => _KolomGetarState();
+}
+
+class _KolomGetarState extends State<KolomGetar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 380));
+
+  /// Getaran kiri-kanan yang mereda.
+  late final Animation<double> _g = TweenSequence<double>([
+    TweenSequenceItem(tween: Tween(begin: 0, end: -9), weight: 1),
+    TweenSequenceItem(tween: Tween(begin: -9, end: 8), weight: 2),
+    TweenSequenceItem(tween: Tween(begin: 8, end: -5), weight: 2),
+    TweenSequenceItem(tween: Tween(begin: -5, end: 3), weight: 2),
+    TweenSequenceItem(tween: Tween(begin: 3, end: 0), weight: 1),
+  ]).animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut));
+
+  int _goyang = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _goyang = widget.kolom.goyang;
+    widget.kolom.addListener(_cek);
+  }
+
+  @override
+  void dispose() {
+    widget.kolom.removeListener(_cek);
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _cek() {
+    if (!mounted || widget.kolom.goyang == _goyang) return;
+    _goyang = widget.kolom.goyang;
+    _c.forward(from: 0);
+  }
+
+  @override
+  Widget build(BuildContext c) => AnimatedBuilder(
+        animation: _c,
+        builder: (c, child) => _c.value == 0
+            ? child!
+            : Transform.translate(offset: Offset(_g.value, 0), child: child),
+        child: widget.child,
+      );
+}
+
+/// Penanda salah untuk pilihan (dropdown, chip, kartu pilih): bergetar dan
+/// menampilkan pesan merah di bawahnya tanpa mengubah bentuk pilihannya.
+class TandaKolom extends StatelessWidget {
+  final Kolom kolom;
+  final Widget child;
+  const TandaKolom({super.key, required this.kolom, required this.child});
+
+  @override
+  Widget build(BuildContext c) => ListenableBuilder(
+        listenable: kolom,
+        builder: (c, _) => KolomGetar(
+          kolom: kolom,
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child,
+            if (kolom.salah)
+              Padding(
+                padding: const EdgeInsets.only(left: 2, top: 2, bottom: 6),
+                child: Row(children: [
+                  const Icon(Icons.error_outline_rounded,
+                      size: 13, color: kRed),
+                  const SizedBox(width: 5),
+                  Expanded(
+                      child: Text(kolom.pesan!,
+                          style: const TextStyle(
+                              color: kRed,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600))),
+                ]),
+              ),
+          ]),
+        ),
+      );
+}
+
+/// Panel galat tingkat formulir (bukan per kolom). Dipakai saat sistem yang
+/// menolak — mis. akun belum diverifikasi wali kelas atau jaringan putus.
+class PanelGalat extends StatelessWidget {
+  final String pesan;
+  const PanelGalat(this.pesan, {super.key});
+
+  @override
+  Widget build(BuildContext c) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        decoration: BoxDecoration(
+          color: kRedBg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: kRed.withValues(alpha: .35)),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.error_outline_rounded, size: 16, color: kRed),
+          const SizedBox(width: 8),
+          Expanded(
+              child: Text(pesan,
+                  style: const TextStyle(
+                      color: kRed,
+                      fontSize: 12,
+                      height: 1.45,
+                      fontWeight: FontWeight.w600))),
+        ]),
+      );
 }
 
 class H extends StatelessWidget {
@@ -455,7 +621,8 @@ class KoneksiBanner extends StatelessWidget {
                           size: 15, color: Color(0xFF7A5B00)),
                       SizedBox(width: 8),
                       Expanded(
-                          child: Text('Mode offline — data mungkin belum terbaru',
+                          child: Text(
+                              'Mode offline — data mungkin belum terbaru',
                               style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
@@ -534,11 +701,60 @@ class AppPage extends StatelessWidget {
                         // pada kartu terakhir tidak bisa ditekan.
                         padding: EdgeInsets.fromLTRB(
                             20, 8, 20, fab == null ? 24 : 96),
-                        children: children)))),
+                        // Anak halaman dibuat sekali lalu DIPERTAHANKAN.
+                        //
+                        // Tanpa ini, ListView membuang elemen yang jauh dari
+                        // layar lalu membangunnya lagi saat digulir balik — dan
+                        // StreamBuilder yang dibangun ulang berlangganan ke
+                        // stream yang sama, padahal stream Firestore sekali
+                        // pakai: "Stream has already been listened to" → isi
+                        // halaman jadi kotak galat abu-abu (bug kalender).
+                        children: [
+                          for (final w in children) Pertahankan(child: w),
+                        ])))),
         if (bottom != null)
           Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), child: bottom),
       ])));
+}
+
+/// Menjaga satu anak daftar tetap hidup walau digulir jauh dari layar.
+///
+/// Kenapa perlu: `ListView` membuang elemen yang jauh dari layar lalu
+/// membangunnya lagi saat digulir balik. `StreamBuilder` yang dibangun ulang
+/// akan berlangganan ke stream yang sama, padahal stream Firestore sekali
+/// pakai — muncul "Stream has already been listened to" dan seluruh isi
+/// halaman berubah jadi kotak galat abu-abu (bug kalender setelah gulir).
+///
+/// Notifikasi keep-alive dipakai (bukan `KeepAlive` langsung) karena sliver
+/// membungkus anak dengan RepaintBoundary: menaruh `KeepAlive` di situ
+/// melempar error tipe saat layout.
+class Pertahankan extends StatefulWidget {
+  const Pertahankan({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<Pertahankan> createState() => _PertahankanState();
+}
+
+class _PertahankanState extends State<Pertahankan> {
+  /// Pegangan notifikasi: selama ia hidup, sliver menahan elemen ini.
+  final ChangeNotifier _tanda = ChangeNotifier();
+
+  @override
+  void initState() {
+    super.initState();
+    KeepAliveNotification(_tanda).dispatch(context);
+  }
+
+  @override
+  void dispose() {
+    _tanda.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) => widget.child;
 }
 
 /// FAB standar aplikasi. `heroTag: null` WAJIB: shell memakai IndexedStack
@@ -809,9 +1025,8 @@ class _TundaGalatState extends State<TundaGalat> {
   }
 
   @override
-  Widget build(BuildContext c) => _telat
-      ? GalatMuatan(pesan: widget.pesan)
-      : widget.child;
+  Widget build(BuildContext c) =>
+      _telat ? GalatMuatan(pesan: widget.pesan) : widget.child;
 }
 
 /// Tampilan seragam saat data gagal dimuat.
@@ -838,7 +1053,8 @@ class GalatMuatan extends StatelessWidget {
 
   /// Panel galat yang menyimpulkan sendiri judul, saran, dan bisa/tidaknya
   /// diulang dari objek galatnya.
-  factory GalatMuatan.dari(Object? galat, {VoidCallback? onRetry}) => GalatMuatan(
+  factory GalatMuatan.dari(Object? galat, {VoidCallback? onRetry}) =>
+      GalatMuatan(
         pesan: judulGalat(galat),
         saran: saranGalat(galat),
         onRetry: onRetry,
@@ -875,23 +1091,23 @@ class GalatMuatan extends StatelessWidget {
               style: const TextStyle(color: kMuted, fontSize: 12)),
           const SizedBox(height: 10),
           if (bisaDiulang)
-          SizedBox(
-            height: 40,
-            child: Semantics(
-              button: true,
-              label: 'Coba lagi memuat data',
-              child: OutlinedButton.icon(
-                onPressed: onRetry ?? Segarkan.mulai,
-                icon: const Icon(Icons.refresh_rounded, size: 16),
-                label: const Text('Coba lagi',
-                    style:
-                        TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
-                style: OutlinedButton.styleFrom(
-                    shape: const StadiumBorder(),
-                    side: const BorderSide(color: kLine)),
+            SizedBox(
+              height: 40,
+              child: Semantics(
+                button: true,
+                label: 'Coba lagi memuat data',
+                child: OutlinedButton.icon(
+                  onPressed: onRetry ?? Segarkan.mulai,
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: const Text('Coba lagi',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 12.5)),
+                  style: OutlinedButton.styleFrom(
+                      shape: const StadiumBorder(),
+                      side: const BorderSide(color: kLine)),
+                ),
               ),
             ),
-          ),
         ]),
       );
 }

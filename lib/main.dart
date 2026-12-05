@@ -93,6 +93,11 @@ class SekolahKuApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'SekolahKu',
         debugShowCheckedModeBanner: false,
+        // Efek balon saat gulir melewati ujung (stretch/glow bawaan Material)
+        // dimatikan: di Flutter Web efek ber-shader itu meninggalkan area abu
+        // abu-abu di atas konten — gulir jauh ke bawah lalu balik ke atas,
+        // isi halaman jadi blok abu-abu kosong.
+        scrollBehavior: const _GulirTanpaBalon(),
         // Tanpa ini, date picker & menu pilih-teks bawaan Material tampil
         // dalam bahasa Inggris di tengah aplikasi berbahasa Indonesia.
         locale: const Locale('id'),
@@ -196,4 +201,20 @@ class _BootGateState extends State<BootGate> {
         ),
     ]);
   }
+}
+
+/// Perilaku gulir aplikasi: sama seperti bawaan Material, tapi tanpa efek
+/// balon di ujung daftar.
+///
+/// Kenapa: `StretchOverscrollIndicator` bawaan (Material 3) menggambar konten
+/// lewat shader saat melewati ujung. Di Flutter Web, lapisan itu meninggalkan
+/// area abu-abu yang tidak pernah digambar ulang — persis keluhan "kalender
+/// jadi abu-abu setelah digulir jauh ke bawah lalu ke atas".
+class _GulirTanpaBalon extends MaterialScrollBehavior {
+  const _GulirTanpaBalon();
+
+  @override
+  Widget buildOverscrollIndicator(
+          BuildContext context, Widget child, ScrollableDetails details) =>
+      child;
 }

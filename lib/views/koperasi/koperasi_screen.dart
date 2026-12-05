@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/assets.dart';
 import 'package:sekolahku/core/theme.dart';
+import 'package:sekolahku/core/validasi.dart';
 import 'package:sekolahku/models/koperasi.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
@@ -1208,6 +1209,9 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
     final price = TextEditingController(text: p == null ? '' : '${p.price}');
     final stock = TextEditingController(text: p == null ? '' : '${p.stock}');
     final cat = TextEditingController(text: p?.cat ?? 'Makanan');
+    // Kolom yang salah saja yang ditandai merah saat "Simpan" ditekan.
+    final cNama = Kolom('Nama produk');
+    final cHarga = Kolom('Harga');
     String ikon = p?.emoji ?? '🍱';
     String? imageUrl = p?.imageUrl;
 
@@ -1227,9 +1231,11 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                     style: const TextStyle(
                         fontSize: 16, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 12),
-                Field('Nama produk', controller: name),
+                Field('Nama produk', controller: name, kolom: cNama),
                 Field('Harga',
-                    controller: price, keyboardType: TextInputType.number),
+                    controller: price,
+                    keyboardType: TextInputType.number,
+                    kolom: cHarga),
                 Field('Stok',
                     controller: stock, keyboardType: TextInputType.number),
                 Field('Kategori', controller: cat),
@@ -1271,8 +1277,14 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                 Btn('Simpan', () async {
                   final harga = int.tryParse(price.text.trim()) ?? 0;
                   final stok = int.tryParse(stock.text.trim()) ?? 0;
-                  if (name.text.trim().isEmpty || harga <= 0) {
-                    toast(sheet, 'Nama dan harga wajib valid');
+                  final salah = periksa({
+                    cNama: salahWajib(name.text, 'Nama produk', min: 3),
+                    cHarga: harga <= 0
+                        ? 'Harga harus angka lebih dari 0'
+                        : null,
+                  });
+                  if (!salah.cocok) {
+                    toast(sheet, salah.pesan);
                     return;
                   }
                   await FirebaseService.i.upsertProduct(Product(

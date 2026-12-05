@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
+import 'package:sekolahku/core/validasi.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/user.dart';
@@ -676,6 +677,12 @@ class _AkunFormState extends State<AkunForm> {
   Role role = Role.siswa;
   String? kelas;
   String? waliKelas;
+
+  // Penanda kolom: hanya kolom yang ditolak yang jadi merah + bergetar.
+  final _cNama = Kolom('Nama lengkap');
+  final _cEmail = Kolom('Email sekolah');
+  final _cSandi = Kolom('Password awal');
+  final _cNis = Kolom('NIS');
   final Set<String> mapel = {};
   final Set<String> kelasAjar = {};
   bool busy = false;
@@ -708,12 +715,17 @@ class _AkunFormState extends State<AkunForm> {
         ),
         const SizedBox(height: 8),
         const SectionHead('Data akun'),
-        Field('Nama lengkap', controller: name),
-        Field('Email', controller: email),
-        Field('Password awal', controller: pass),
+        Field('Nama lengkap', controller: name, kolom: _cNama),
+        Field('Email sekolah',
+            controller: email,
+            hint: 'nama@$kDomainSekolah',
+            keyboardType: TextInputType.emailAddress,
+            kolom: _cEmail),
+        Field('Password awal',
+            controller: pass, hint: 'Minimal $kMinSandi karakter', kolom: _cSandi),
         Field('Nomor HP (opsional)', controller: phone),
         if (role == Role.siswa) ...[
-          Field('NIS', controller: nis),
+          Field('NIS', controller: nis, kolom: _cNis),
           _kelasDropdown(
               c, 'Kelas siswa', kelas, (v) => setState(() => kelas = v)),
         ],
@@ -787,14 +799,19 @@ class _AkunFormState extends State<AkunForm> {
       );
 
   Future<void> _save() async {
-    if (name.text.trim().isEmpty ||
-        email.text.trim().isEmpty ||
-        pass.text.trim().length < 6) {
-      toast(context, 'Nama, email, dan password (min. 6) wajib diisi');
+    // Periksa kolom satu per satu: yang salah saja yang ditandai merah.
+    final salah = periksa({
+      _cNama: salahWajib(name.text, 'Nama lengkap', min: 3),
+      _cEmail: salahEmail(email.text),
+      _cSandi: salahSandi(pass.text),
+      if (role == Role.siswa) _cNis: salahWajib(nis.text, 'NIS'),
+    });
+    if (!salah.cocok) {
+      toast(context, salah.pesan);
       return;
     }
-    if (role == Role.siswa && (nis.text.trim().isEmpty || kelas == null)) {
-      toast(context, 'NIS dan kelas siswa wajib diisi');
+    if (role == Role.siswa && kelas == null) {
+      toast(context, 'Kelas siswa wajib dipilih');
       return;
     }
     setState(() => busy = true);

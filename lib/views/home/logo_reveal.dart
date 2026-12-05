@@ -88,6 +88,13 @@ class _LogoRevealState extends State<LogoReveal> with TickerProviderStateMixin {
     _jalan();
   }
 
+  /// Denyut titik ke-[i] (0..2): bergantian terang, lalu kembali redup.
+  double _denyut(double t, int i) {
+    final geser = (t + i / 3) % 1.0;
+    final naik = geser < .5 ? geser * 2 : (1 - geser) * 2;
+    return (.25 + naik * .75).clamp(0.0, 1.0);
+  }
+
   /// Masuk -> (tunggu selesai + diam [hold]) -> keluar.
   Future<void> _jalan() async {
     try {
@@ -134,59 +141,91 @@ class _LogoRevealState extends State<LogoReveal> with TickerProviderStateMixin {
           Center(
             child: Opacity(
               opacity: op,
-              child: Transform.scale(
-                scale: skala,
-                child: SizedBox(
-                  width: 176,
-                  height: 176,
-                  child: Stack(alignment: Alignment.center, children: [
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Transform.scale(
+                  scale: skala,
+                  child: SizedBox(
+                    width: 188,
+                    height: 188,
+                    child: Stack(alignment: Alignment.center, children: [
                     // Cincin: garis tipis penuh + busur terang yang berputar.
                     AnimatedBuilder(
                       animation: _cincin,
                       builder: (c, _) => CustomPaint(
-                        size: const Size.square(176),
+                        size: const Size.square(188),
                         painter: _CincinLogo(_cincin.value),
                       ),
                     ),
-                    Container(
-                      width: 96,
-                      height: 96,
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(28),
-                        boxShadow: [
-                          BoxShadow(
-                              color: Colors.black.withValues(alpha: .22),
-                              blurRadius: 30,
-                              offset: const Offset(0, 14)),
-                        ],
+                      Container(
+                        // Lambang diperbesar + berkas logo sudah bening.
+                        width: 126,
+                        height: 126,
+                        padding: const EdgeInsets.all(13),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(34),
+                          boxShadow: [
+                            BoxShadow(
+                                color: Colors.black.withValues(alpha: .22),
+                                blurRadius: 30,
+                                offset: const Offset(0, 14)),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(22),
+                          child: Image.asset('assets/logo.png',
+                              fit: BoxFit.contain),
+                        ),
                       ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child:
-                            Image.asset('assets/logo.png', fit: BoxFit.contain),
-                      ),
-                    ),
-                  ]),
+                    ]),
+                  ),
                 ),
-              ),
-            ),
-          ),
-          // Nama aplikasi memudar lebih cepat dari lapisannya.
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: size.height * .18,
-            child: Opacity(
-              opacity: (_masuk.value * (1 - _keluar.value * 1.6)).clamp(0, 1),
-              child: const Text('SEKOLAHKU',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      letterSpacing: 3,
-                      fontWeight: FontWeight.w800)),
+                const SizedBox(height: 26),
+                // Nama aplikasi: tepat di bawah logo, ukurannya besar supaya
+                // kebaca jelas -- dulu kecil dan terpisah jauh di bawah layar.
+                Opacity(
+                  // Memudar lebih cepat dari lapisannya.
+                  opacity:
+                      (_masuk.value * (1 - _keluar.value * 1.6)).clamp(0, 1),
+                  child: const Text('SekolahKu',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 30,
+                          letterSpacing: 1.4,
+                          fontWeight: FontWeight.w800)),
+                ),
+                const SizedBox(height: 10),
+                // Indikator memuat: tiga titik yang berdenyut bergantian,
+                // memakai ulang pengatur cincin supaya tidak ada animasi
+                // berulang tambahan (menjaga `pumpAndSettle` di test).
+                Opacity(
+                  opacity:
+                      (_masuk.value * (1 - _keluar.value * 1.6)).clamp(0, 1),
+                  child: AnimatedBuilder(
+                    animation: _cincin,
+                    builder: (c, _) => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < 3; i++)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            child: Opacity(
+                              opacity: _denyut(_cincin.value, i),
+                              child: Container(
+                                width: 7,
+                                height: 7,
+                                decoration: const BoxDecoration(
+                                    color: Colors.white,
+                                    shape: BoxShape.circle),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ]),
             ),
           ),
         ]);

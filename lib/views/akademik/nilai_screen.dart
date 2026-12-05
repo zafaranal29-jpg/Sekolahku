@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
+import 'package:sekolahku/core/validasi.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/session.dart';
@@ -365,6 +366,10 @@ class NilaiForm extends StatefulWidget {
 
 class _NilaiFormState extends State<NilaiForm> {
   final nilai = TextEditingController();
+  final _cSiswa = Kolom('Siswa');
+  final _cMapel = Kolom('Mata pelajaran');
+  final _cKelas = Kolom('Kelas');
+  final _cNilai = Kolom('Nilai');
   String? kelas;
   String? nis;
   String mapel = '';
@@ -432,7 +437,7 @@ class _NilaiFormState extends State<NilaiForm> {
         const SizedBox(height: 6),
         Chips(jenisNilaiList, jenisNilaiList.indexOf(jenis),
             (i) => setState(() => jenis = jenisNilaiList[i])),
-        Field('Nilai (0–100)', controller: nilai),
+        Field('Nilai (0–100)', controller: nilai, kolom: _cNilai),
         Card2(
           onTap: _pickDate,
           child: Row(children: [
@@ -492,12 +497,19 @@ class _NilaiFormState extends State<NilaiForm> {
       return;
     }
     final v = double.tryParse(nilai.text.trim().replaceAll(',', '.'));
-    if (nis == null || kelas == null || mapelDipilih == null || v == null) {
-      toast(context, 'Lengkapi siswa, mapel, kelas, dan nilai');
-      return;
-    }
-    if (v < 0 || v > 100) {
-      toast(context, 'Nilai harus 0–100');
+    // Hanya kolom yang benar-benar kosong/salah yang ditandai.
+    final salah = periksa({
+      _cSiswa: nis == null ? 'Pilih siswa dulu' : null,
+      _cMapel: mapelDipilih == null ? 'Pilih mata pelajaran' : null,
+      _cKelas: kelas == null ? 'Pilih kelas' : null,
+      _cNilai: nilai.text.trim().isEmpty
+          ? 'Nilai wajib diisi'
+          : (v == null
+              ? 'Nilai harus berupa angka'
+              : (v < 0 || v > 100 ? 'Nilai harus antara 0–100' : null)),
+    });
+    if (!salah.cocok) {
+      toast(context, salah.pesan);
       return;
     }
     setState(() => busy = true);
@@ -506,9 +518,9 @@ class _NilaiFormState extends State<NilaiForm> {
         id: '',
         nis: nis!,
         kelas: kelas!,
-        mapel: mapelDipilih,
+        mapel: mapelDipilih!,
         jenis: jenis,
-        nilai: v,
+        nilai: v!,
         tanggal: tanggal,
         guruUid: Session.uid ?? '',
         guruName: Session.name,

@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
+import 'package:sekolahku/core/validasi.dart';
 import 'package:sekolahku/models/content.dart';
 import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/session.dart';
@@ -387,6 +388,9 @@ class MadingForm extends StatefulWidget {
 class _MadingFormState extends State<MadingForm> {
   final title = TextEditingController();
   final body = TextEditingController();
+  final _cJudul = Kolom('Judul');
+  final _cIsi = Kolom('Isi pengumuman');
+  final _cTarget = Kolom('Target pembaca');
   String cat = 'Pengumuman';
   String emoji = '📌';
   String targetType = 'Semua';
@@ -407,8 +411,9 @@ class _MadingFormState extends State<MadingForm> {
         Card2(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Field('Judul', controller: title),
-            Field('Isi pengumuman', controller: body, maxLines: 6),
+            Field('Judul', controller: title, kolom: _cJudul),
+            Field('Isi pengumuman',
+                controller: body, maxLines: 6, kolom: _cIsi),
           ]),
         ),
         _secTitle('Kategori'),
@@ -436,13 +441,17 @@ class _MadingFormState extends State<MadingForm> {
         ]),
         const SizedBox(height: 16),
         _secTitle('Target pembaca'),
-        Chips(
-            const ['Semua', 'Kelas', 'Role'],
-            const ['Semua', 'Kelas', 'Role'].indexOf(targetType),
-            (i) => setState(() {
-                  targetType = ['Semua', 'Kelas', 'Role'][i];
-                  targetValue = null;
-                })),
+        TandaKolom(
+            kolom: _cTarget,
+            child:
+                Chips(const ['Semua', 'Kelas', 'Role'],
+                    const ['Semua', 'Kelas', 'Role'].indexOf(targetType), (i) {
+              setState(() {
+                targetType = ['Semua', 'Kelas', 'Role'][i];
+                targetValue = null;
+              });
+              _cTarget.bersih();
+            })),
         const SizedBox(height: 10),
         if (targetType == 'Kelas')
           StreamBuilder<List<SchoolClass>>(
@@ -460,7 +469,10 @@ class _MadingFormState extends State<MadingForm> {
                   for (final k in items)
                     DropdownMenuItem(value: k, child: Text(k)),
                 ],
-                onChanged: (v) => setState(() => targetValue = v),
+                onChanged: (v) => setState(() {
+                  targetValue = v;
+                  _cTarget.bersih();
+                }),
               );
             },
           ),
@@ -473,7 +485,10 @@ class _MadingFormState extends State<MadingForm> {
               for (final r in [Role.siswa, Role.guru, Role.wali])
                 DropdownMenuItem(value: r.name, child: Text(roleLabel(r))),
             ],
-            onChanged: (v) => setState(() => targetValue = v),
+            onChanged: (v) => setState(() {
+                  targetValue = v;
+                  _cTarget.bersih();
+                }),
           ),
         const SizedBox(height: 16),
         _secTitle('Gambar (opsional)'),
@@ -599,12 +614,15 @@ class _MadingFormState extends State<MadingForm> {
   }
 
   Future<void> _submit() async {
-    if (title.text.trim().isEmpty || body.text.trim().isEmpty) {
-      toast(context, 'Judul dan isi wajib diisi');
-      return;
-    }
-    if (targetType != 'Semua' && (targetValue ?? '').isEmpty) {
-      toast(context, 'Pilih target pembaca');
+    final salah = periksa({
+      _cJudul: salahWajib(title.text, 'Judul', min: 3),
+      _cIsi: salahWajib(body.text, 'Isi pengumuman', min: 10),
+      _cTarget: targetType != 'Semua' && (targetValue ?? '').isEmpty
+          ? 'Pilih kelas / role tujuan'
+          : null,
+    });
+    if (!salah.cocok) {
+      toast(context, salah.pesan);
       return;
     }
     setState(() => busy = true);
