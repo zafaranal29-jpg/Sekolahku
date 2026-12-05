@@ -60,6 +60,31 @@ class FirebaseService {
 
   static const _tahunAjaran = '2025/2026';
 
+  // =====================================================================
+  // SATU STREAM PER KUNCI
+  //
+  // Layar memanggil `FirebaseService.i.xxx()` **di dalam `build()`**, jadi
+  // setiap `build()` menghasilkan objek stream baru. `StreamBuilder` lalu
+  // membatalkan langganan lama dan mengulang dari `ConnectionState.waiting`;
+  // kalau layar membangun ulang lebih cepat daripada pembacaan Firestore
+  // selesai (mis. denyut pemeriksaan koneksi tiap beberapa detik), data yang
+  // sudah tiba selalu dibuang sebelum sempat tampil -> kartu beranda wali
+  // macet di skeleton, atau (sejak penjaga 8 detik) tampil "Tautan anak gagal
+  // dimuat" walaupun querynya sendiri sukses.
+  //
+  // Solusi: satu stream disimpan per kunci dan dipakai ulang antar `build()`.
+  // Objeknya selalu dibungkus `aliranUlang` (siaran + nilai terakhir diputar
+  // ulang) sehingga aman didengarkan berkali-kali walau sumber aslinya
+  // sekali-pakai; sumbernya tetap ditutup saat tidak ada pendengar.
+  // =====================================================================
+  final Map<String, Object> _aliran = {};
+
+  Stream<T> _tetap<T>(String kunci, Stream<T> Function() buat) =>
+      (_aliran[kunci] ??= aliranUlang(buat)) as Stream<T>;
+
+  /// Dipakai saat ganti akun/keluar: stream lama tidak boleh dipakai ulang.
+  void lupakanAliran() => _aliran.clear();
+
   /// Emit data awal lewat `get()` dulu, lalu lanjutkan listener realtime.
   ///
   /// Di web, listener Firestore kadang tertahan di `ConnectionState.waiting`
@@ -107,12 +132,14 @@ class FirebaseService {
           'Akun Anda belum disetujui. Hubungi wali kelas atau admin sekolah.');
     }
     Session.user = user;
+    lupakanAliran(); // hindari stream milik akun sebelumnya
     return user;
   }
 
   Future<void> logout() async {
     await auth.signOut();
     Session.clear();
+    lupakanAliran();
   }
 
   /// Registrasi mandiri HANYA untuk wali murid (PRD F12).
@@ -304,7 +331,10 @@ class FirebaseService {
   // USERS
   // =====================================================================
 
-  Stream<List<AppUser>> usersStream() {
+  Stream<List<AppUser>> usersStream() =>
+      _tetap('usersStream:', () => _rawusersStream());
+
+  Stream<List<AppUser>> _rawusersStream() {
     if (!_ready) return Stream.value(const []);
     return db.collection('users').snapshots().tapKoneksi().map((s) {
       final list = s.docs.map((d) => AppUser.fromDoc(d.id, d.data())).toList()
@@ -319,16 +349,13 @@ class FirebaseService {
   /// hanya mengizinkan itu untuk admin/guru. Halaman Profil dipakai semua
   /// peran, jadi memakai `usersStream()` di sana membuat siswa menerima
   /// `permission-denied` dan melihat layar galat.
-  Stream<AppUser?> meStream(String uid) {
+  Stream<AppUser?> meStream(String uid) =>
+      _tetap('meStream:$uid', () => _rawmeStream(uid));
+
+  Stream<AppUser?> _rawmeStream(String uid) {
     if (!_ready || uid.isEmpty) return Stream<AppUser?>.value(null);
-    return db
-        .collection('users')
-        .doc(uid)
-        .snapshots()
-        .tapKoneksi()
-        .map((d) => d.exists && d.data() != null
-            ? AppUser.fromDoc(d.id, d.data()!)
-            : null);
+    return db.collection('users').doc(uid).snapshots().tapKoneksi().map((d) =>
+        d.exists && d.data() != null ? AppUser.fromDoc(d.id, d.data()!) : null);
   }
 
   Future<AppUser?> userOnce(String uid) async {
@@ -437,7 +464,10 @@ class FirebaseService {
   // KELAS & SISWA
   // =====================================================================
 
-  Stream<List<SchoolClass>> classesStream() {
+  Stream<List<SchoolClass>> classesStream() =>
+      _tetap('classesStream:', () => _rawclassesStream());
+
+  Stream<List<SchoolClass>> _rawclassesStream() {
     if (!_ready) return Stream.value(const []);
     return db.collection('classes').snapshots().tapKoneksi().map((s) {
       final list = s.docs
@@ -451,7 +481,10 @@ class FirebaseService {
   Future<void> upsertClass(SchoolClass c) =>
       db.collection('classes').doc(c.nama).set(c.toMap());
 
-  Stream<List<Student>> studentsStream() {
+  Stream<List<Student>> studentsStream() =>
+      _tetap('studentsStream:', () => _rawstudentsStream());
+
+  Stream<List<Student>> _rawstudentsStream() {
     if (!_ready) return Stream.value(const []);
     final scope = _kelasScope();
     if (scope != null) {
@@ -503,7 +536,8 @@ class FirebaseService {
       subs.add(db
           .collection(collection)
           .where('kelas', isEqualTo: k)
-          .snapshots().tapKoneksi()
+          .snapshots()
+          .tapKoneksi()
           .listen(
         (s) {
           perKelas[k] = {
@@ -540,36 +574,41 @@ class FirebaseService {
   // TAUTAN WALI MURID ↔ SISWA
   // =====================================================================
 
-  Stream<List<ParentLink>> linksForParent(String parentUid) {
+  Stream<List<ParentLink>> linksForParent(String parentUid) =>
+      _tetap('linksForParent:$parentUid', () => _rawlinksForParent(parentUid));
+
+  Stream<List<ParentLink>> _rawlinksForParent(String parentUid) {
     if (!_ready || parentUid.isEmpty) return Stream.value(const []);
-    final q = db
-        .collection('parent_links')
-        .where('parentUid', isEqualTo: parentUid);
+    final q =
+        db.collection('parent_links').where('parentUid', isEqualTo: parentUid);
     List<ParentLink> petakan(QuerySnapshot<Map<String, dynamic>> s) =>
         s.docs.map((d) => ParentLink.fromDoc(d.id, d.data())).toList();
     // Wajib lewat baca awal: kalau hanya mengandalkan listener, kartu anak di
     // beranda wali bisa diam di skeleton selamanya (lihat _firstThenLive).
-    return aliranUlang(() => _firstThenLive(
-          () async => petakan(await q.get()),
-          q.snapshots().tapKoneksi().map(petakan),
-        ));
+    return _firstThenLive(
+      () async => petakan(await q.get()),
+      q.snapshots().tapKoneksi().map(petakan),
+    );
   }
 
-  Stream<List<ParentLink>> linksStream({String? waliKelasUid}) {
+  Stream<List<ParentLink>> linksStream({String? waliKelasUid}) => _tetap(
+      'linksStream:${waliKelasUid ?? "*"}',
+      () => _rawlinksStream(waliKelasUid: waliKelasUid));
+
+  Stream<List<ParentLink>> _rawlinksStream({String? waliKelasUid}) {
     if (!_ready) return Stream.value(const []);
     final q = waliKelasUid == null
         ? db.collection('parent_links')
         : db
             .collection('parent_links')
             .where('waliKelasUid', isEqualTo: waliKelasUid);
-    List<ParentLink> petakan(QuerySnapshot<Map<String, dynamic>> s) => s.docs
-        .map((d) => ParentLink.fromDoc(d.id, d.data()))
-        .toList()
-      ..sort((a, b) => a.studentName.compareTo(b.studentName));
-    return aliranUlang(() => _firstThenLive(
-          () async => petakan(await q.get()),
-          q.snapshots().tapKoneksi().map(petakan),
-        ));
+    List<ParentLink> petakan(QuerySnapshot<Map<String, dynamic>> s) =>
+        s.docs.map((d) => ParentLink.fromDoc(d.id, d.data())).toList()
+          ..sort((a, b) => a.studentName.compareTo(b.studentName));
+    return _firstThenLive(
+      () async => petakan(await q.get()),
+      q.snapshots().tapKoneksi().map(petakan),
+    );
   }
 
   /// Wali murid mengajukan tautan anak (PRD F13).
@@ -696,7 +735,10 @@ class FirebaseService {
     return col.where('nis', isEqualTo: nis);
   }
 
-  Stream<List<Grade>> gradesFor(String nis) {
+  Stream<List<Grade>> gradesFor(String nis) =>
+      _tetap('gradesFor:$nis', () => _rawgradesFor(nis));
+
+  Stream<List<Grade>> _rawgradesFor(String nis) {
     if (!_ready) return Stream.value(const []);
     return _academicQuery('grades', nis).snapshots().tapKoneksi().map((s) {
       final list = s.docs
@@ -708,7 +750,10 @@ class FirebaseService {
     });
   }
 
-  Stream<List<Grade>> allGrades() {
+  Stream<List<Grade>> allGrades() =>
+      _tetap('allGrades:', () => _rawallGrades());
+
+  Stream<List<Grade>> _rawallGrades() {
     if (!_ready) return Stream.value(const []);
     final scope = _kelasScope();
     if (scope != null) {
@@ -746,7 +791,10 @@ class FirebaseService {
   Future<void> deleteGrade(String id) =>
       db.collection('grades').doc(id).delete();
 
-  Stream<List<Attendance>> attendanceFor(String nis) {
+  Stream<List<Attendance>> attendanceFor(String nis) =>
+      _tetap('attendanceFor:$nis', () => _rawattendanceFor(nis));
+
+  Stream<List<Attendance>> _rawattendanceFor(String nis) {
     if (!_ready) return Stream.value(const []);
     return _academicQuery('attendance', nis).snapshots().tapKoneksi().map((s) {
       final list = s.docs
@@ -758,7 +806,10 @@ class FirebaseService {
     });
   }
 
-  Stream<List<Attendance>> allAttendance() {
+  Stream<List<Attendance>> allAttendance() =>
+      _tetap('allAttendance:', () => _rawallAttendance());
+
+  Stream<List<Attendance>> _rawallAttendance() {
     if (!_ready) return Stream.value(const []);
     final scope = _kelasScope();
     if (scope != null) {
@@ -822,7 +873,12 @@ class FirebaseService {
   Future<void> deleteAttendance(String id) =>
       db.collection('attendance').doc(id).delete();
 
-  Stream<List<TeacherNote>> notesFor(String nis, {bool onlyVisible = false}) {
+  Stream<List<TeacherNote>> notesFor(String nis, {bool onlyVisible = false}) =>
+      _tetap('notesFor:$nis|${onlyVisible ?? "*"}',
+          () => _rawnotesFor(nis, onlyVisible: onlyVisible));
+
+  Stream<List<TeacherNote>> _rawnotesFor(String nis,
+      {bool onlyVisible = false}) {
     if (!_ready) return Stream.value(const []);
     Query<Map<String, dynamic>> q = _academicQuery('teacher_notes', nis);
     // Filter visibilitas ikut di query (bukan hanya di UI) supaya rules bisa
@@ -841,7 +897,10 @@ class FirebaseService {
     });
   }
 
-  Stream<List<TeacherNote>> allNotes() {
+  Stream<List<TeacherNote>> allNotes() =>
+      _tetap('allNotes:', () => _rawallNotes());
+
+  Stream<List<TeacherNote>> _rawallNotes() {
     if (!_ready) return Stream.value(const []);
     final scope = _kelasScope();
     if (scope != null) {
@@ -886,14 +945,17 @@ class FirebaseService {
   // MADING & AGENDA
   // =====================================================================
 
-  Stream<List<Mading>> madingsStream() {
+  Stream<List<Mading>> madingsStream() =>
+      _tetap('madingsStream:', () => _rawmadingsStream());
+
+  Stream<List<Mading>> _rawmadingsStream() {
     if (!_ready) return Stream.value(const []);
     // Dibungkus aliranUlang: elemen daftar bisa dibuang & dibangun lagi saat
     // digulir, dan stream Firestore sekali pakai (lihat core/stream_ulang.dart).
-    return aliranUlang(() => _firstThenLive(
-          () async => _mapMadings(await db.collection('madings').get()),
-          db.collection('madings').snapshots().tapKoneksi().map(_mapMadings),
-        ));
+    return _firstThenLive(
+      () async => _mapMadings(await db.collection('madings').get()),
+      db.collection('madings').snapshots().tapKoneksi().map(_mapMadings),
+    );
   }
 
   List<Mading> _mapMadings(QuerySnapshot<Map<String, dynamic>> s) =>
@@ -952,14 +1014,17 @@ class FirebaseService {
   Future<void> deleteMading(String id) =>
       db.collection('madings').doc(id).delete();
 
-  Stream<List<AgendaEvent>> agendasStream() {
+  Stream<List<AgendaEvent>> agendasStream() =>
+      _tetap('agendasStream:', () => _rawagendasStream());
+
+  Stream<List<AgendaEvent>> _rawagendasStream() {
     if (!_ready) return Stream.value(const []);
     // Kalender punya dua StreamBuilder di satu halaman; tanpa pembungkus ini
     // gulir jauh lalu balik membuat halaman jadi kotak galat abu-abu.
-    return aliranUlang(() => _firstThenLive(
-          () async => _mapAgendas(await db.collection('agendas').get()),
-          db.collection('agendas').snapshots().tapKoneksi().map(_mapAgendas),
-        ));
+    return _firstThenLive(
+      () async => _mapAgendas(await db.collection('agendas').get()),
+      db.collection('agendas').snapshots().tapKoneksi().map(_mapAgendas),
+    );
   }
 
   /// Data awal pernah ter-seed dua kali sehingga ada dua dokumen agenda dengan
@@ -990,7 +1055,11 @@ class FirebaseService {
   // PENGADUAN FASILITAS
   // =====================================================================
 
-  Stream<List<Complaint>> complaintsStream({String? mineUid}) {
+  Stream<List<Complaint>> complaintsStream({String? mineUid}) => _tetap(
+      'complaintsStream:${mineUid ?? "*"}',
+      () => _rawcomplaintsStream(mineUid: mineUid));
+
+  Stream<List<Complaint>> _rawcomplaintsStream({String? mineUid}) {
     if (!_ready) return Stream.value(const []);
     final q = mineUid == null
         ? db.collection('complaints')
@@ -1032,6 +1101,13 @@ class FirebaseService {
   // =====================================================================
 
   Stream<List<Aspiration>> aspirationsStream(
+          {String? mineUid, String? waliKelasUid}) =>
+      _tetap(
+          'aspirationsStream:${mineUid ?? "*"}|${waliKelasUid ?? "*"}',
+          () => _rawaspirationsStream(
+              mineUid: mineUid, waliKelasUid: waliKelasUid));
+
+  Stream<List<Aspiration>> _rawaspirationsStream(
       {String? mineUid, String? waliKelasUid}) {
     if (!_ready) return Stream.value(const []);
     Query<Map<String, dynamic>> q = db.collection('aspirations');
@@ -1081,7 +1157,10 @@ class FirebaseService {
   // LOST & FOUND
   // =====================================================================
 
-  Stream<List<LfItem>> lfItemsStream() {
+  Stream<List<LfItem>> lfItemsStream() =>
+      _tetap('lfItemsStream:', () => _rawlfItemsStream());
+
+  Stream<List<LfItem>> _rawlfItemsStream() {
     if (!_ready) return Stream.value(const []);
     return db.collection('lf_items').snapshots().tapKoneksi().map((s) {
       final list = s.docs.map((d) => LfItem.fromDoc(d.id, d.data())).toList()
@@ -1090,7 +1169,10 @@ class FirebaseService {
     });
   }
 
-  Stream<List<LfClaim>> lfClaimsStream() {
+  Stream<List<LfClaim>> lfClaimsStream() =>
+      _tetap('lfClaimsStream:', () => _rawlfClaimsStream());
+
+  Stream<List<LfClaim>> _rawlfClaimsStream() {
     if (!_ready) return Stream.value(const []);
     return db.collection('lf_claims').snapshots().tapKoneksi().map((s) {
       final list = s.docs.map((d) => LfClaim.fromDoc(d.id, d.data())).toList()
@@ -1146,7 +1228,10 @@ class FirebaseService {
   // FASILITAS & BOOKING
   // =====================================================================
 
-  Stream<List<Facility>> facilitiesStream() {
+  Stream<List<Facility>> facilitiesStream() =>
+      _tetap('facilitiesStream:', () => _rawfacilitiesStream());
+
+  Stream<List<Facility>> _rawfacilitiesStream() {
     if (!_ready) return Stream.value(const []);
     return db.collection('facilities').snapshots().tapKoneksi().map((s) {
       final list = s.docs.map((d) => Facility.fromDoc(d.id, d.data())).toList()
@@ -1160,7 +1245,11 @@ class FirebaseService {
       .doc(f.id)
       .set(f.toMap(), SetOptions(merge: true));
 
-  Stream<List<BookingReq>> bookingsStream({String? mineUid}) {
+  Stream<List<BookingReq>> bookingsStream({String? mineUid}) => _tetap(
+      'bookingsStream:${mineUid ?? "*"}',
+      () => _rawbookingsStream(mineUid: mineUid));
+
+  Stream<List<BookingReq>> _rawbookingsStream({String? mineUid}) {
     if (!_ready) return Stream.value(const []);
     final q = mineUid == null
         ? db.collection('bookings')
@@ -1249,14 +1338,17 @@ class FirebaseService {
   // =====================================================================
 
   /// Daftar produk. `all = true` dipakai layar Kelola (termasuk produk nonaktif).
-  Stream<List<Product>> productsStream({bool all = false}) {
+  Stream<List<Product>> productsStream({bool all = false}) => _tetap(
+      'productsStream:${all ?? "*"}', () => _rawproductsStream(all: all));
+
+  Stream<List<Product>> _rawproductsStream({bool all = false}) {
     if (!_ready) return Stream.value(const []);
     final col = db.collection('products');
     final q = all ? col : col.where('active', isEqualTo: true);
-    return aliranUlang(() => _firstThenLive(
-          () async => _mapProducts(await q.get()),
-          q.snapshots().tapKoneksi().map(_mapProducts),
-        ));
+    return _firstThenLive(
+      () async => _mapProducts(await q.get()),
+      q.snapshots().tapKoneksi().map(_mapProducts),
+    );
   }
 
   List<Product> _mapProducts(QuerySnapshot<Map<String, dynamic>> s) =>
@@ -1277,7 +1369,11 @@ class FirebaseService {
   Future<void> deleteProduct(String id) =>
       db.collection('products').doc(id).delete();
 
-  Stream<List<Order>> ordersStream({String? buyerUid}) {
+  Stream<List<Order>> ordersStream({String? buyerUid}) => _tetap(
+      'ordersStream:${buyerUid ?? "*"}',
+      () => _rawordersStream(buyerUid: buyerUid));
+
+  Stream<List<Order>> _rawordersStream({String? buyerUid}) {
     if (!_ready) return Stream.value(const []);
     final q = buyerUid == null
         ? db.collection('orders')
@@ -1350,7 +1446,10 @@ class FirebaseService {
   // NOTIFIKASI & LOG
   // =====================================================================
 
-  Stream<List<AppNotif>> notifsStream() {
+  Stream<List<AppNotif>> notifsStream() =>
+      _tetap('notifsStream:', () => _rawnotifsStream());
+
+  Stream<List<AppNotif>> _rawnotifsStream() {
     if (!_ready) return Stream.value(const []);
     return db.collection('notifications').snapshots().tapKoneksi().map((s) {
       final list = s.docs.map((d) => AppNotif.fromDoc(d.id, d.data())).toList()
@@ -1393,7 +1492,10 @@ class FirebaseService {
     });
   }
 
-  Stream<List<ApprovalLog>> logsStream() {
+  Stream<List<ApprovalLog>> logsStream() =>
+      _tetap('logsStream:', () => _rawlogsStream());
+
+  Stream<List<ApprovalLog>> _rawlogsStream() {
     if (!_ready) return Stream.value(const []);
     return db.collection('approval_logs').snapshots().tapKoneksi().map((s) {
       final list = s.docs
