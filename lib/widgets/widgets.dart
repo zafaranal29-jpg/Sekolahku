@@ -4,7 +4,7 @@ import 'package:sekolahku/widgets/skeleton.dart';
 
 import 'package:flutter/material.dart' hide Page;
 
-import 'package:sekolahku/core/galat.dart';
+import 'package:sekolahku/core/koneksi.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/widgets/animations.dart';
 
@@ -420,6 +420,45 @@ class Chips extends StatelessWidget {
           ])));
 }
 
+/// Pita tipis di atas isi halaman saat Firestore hanya memberi data cache.
+///
+/// Firestore diam saat jaringan mati, jadi tanpa pita ini layar terlihat
+/// normal padahal isinya bisa basi. Hilang otomatis begitu snapshot server
+/// masuk (lihat [Koneksi]).
+class KoneksiBanner extends StatelessWidget {
+  const KoneksiBanner({super.key});
+
+  @override
+  Widget build(BuildContext c) => ValueListenableBuilder<bool>(
+      valueListenable: Koneksi.offline,
+      builder: (c, offline, _) {
+        if (!offline) return const SizedBox.shrink();
+        return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+            child: Semantics(
+                liveRegion: true,
+                label: 'Mode offline, data mungkin belum terbaru',
+                child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                        color: const Color(0xFFFFF4D6),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFEBD08A))),
+                    child: const Row(children: [
+                      Icon(Icons.cloud_off_rounded,
+                          size: 15, color: Color(0xFF7A5B00)),
+                      SizedBox(width: 8),
+                      Expanded(
+                          child: Text('Mode offline — data mungkin belum terbaru',
+                              style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF7A5B00)))),
+                    ]))));
+      });
+}
+
 class AppPage extends StatelessWidget {
   final String title;
   final List<Widget> children;
@@ -471,10 +510,23 @@ class AppPage extends StatelessWidget {
                   if (action != null)
                     Align(alignment: Alignment.centerRight, child: action),
                 ]))),
+        const KoneksiBanner(),
         Expanded(
-            child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                children: children)),
+            child: ValueListenableBuilder<int>(
+                valueListenable: Segarkan.versi,
+                builder: (cc, v, _) => RefreshIndicator(
+                    color: kPrimary,
+                    backgroundColor: kSurface,
+                    onRefresh: () async {
+                      Segarkan.mulai();
+                      await Future<void>.delayed(
+                          const Duration(milliseconds: 650));
+                    },
+                    child: ListView(
+                        key: PageStorageKey<String>('app-page-$v'),
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                        children: children)))),
         if (bottom != null)
           Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), child: bottom),
@@ -750,7 +802,7 @@ class _TundaGalatState extends State<TundaGalat> {
 
   @override
   Widget build(BuildContext c) => _telat
-      ? GalatMuatan(pesan: widget.pesan, onRetry: AplikasiUlang.mulai)
+      ? GalatMuatan(pesan: widget.pesan)
       : widget.child;
 }
 
@@ -784,12 +836,14 @@ class GalatMuatan extends StatelessWidget {
           const Text('Periksa koneksi internet Anda, lalu coba lagi.',
               textAlign: TextAlign.center,
               style: TextStyle(color: kMuted, fontSize: 12)),
-          if (onRetry != null) ...[
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 40,
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 40,
+            child: Semantics(
+              button: true,
+              label: 'Coba lagi memuat data',
               child: OutlinedButton.icon(
-                onPressed: onRetry,
+                onPressed: onRetry ?? Segarkan.mulai,
                 icon: const Icon(Icons.refresh_rounded, size: 16),
                 label: const Text('Coba lagi',
                     style:
@@ -799,7 +853,7 @@ class GalatMuatan extends StatelessWidget {
                     side: const BorderSide(color: kLine)),
               ),
             ),
-          ],
+          ),
         ]),
       );
 }

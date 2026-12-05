@@ -6,6 +6,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 
+import 'package:sekolahku/core/koneksi.dart';
 import 'package:sekolahku/firebase_options.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/content.dart';
@@ -66,6 +67,8 @@ class FirebaseService {
       yield await first();
     } catch (e) {
       if (kDebugMode) debugPrint('baca awal gagal: $e');
+      // Baca awal gagal = server tak terjangkau; beri tahu lapisan UI.
+      Koneksi.gagal();
     }
     yield* live;
   }
@@ -286,7 +289,7 @@ class FirebaseService {
 
   Stream<List<AppUser>> usersStream() {
     if (!_ready) return Stream.value(const []);
-    return db.collection('users').snapshots().map((s) {
+    return db.collection('users').snapshots().tapKoneksi().map((s) {
       final list = s.docs.map((d) => AppUser.fromDoc(d.id, d.data())).toList()
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       return list;
@@ -401,7 +404,7 @@ class FirebaseService {
 
   Stream<List<SchoolClass>> classesStream() {
     if (!_ready) return Stream.value(const []);
-    return db.collection('classes').snapshots().map((s) {
+    return db.collection('classes').snapshots().tapKoneksi().map((s) {
       final list = s.docs
           .map((d) => SchoolClass.fromDoc(d.id, d.data()))
           .toList()
@@ -426,7 +429,7 @@ class FirebaseService {
         compare: (a, b) => a.name.compareTo(b.name),
       );
     }
-    return db.collection('students').snapshots().map((s) {
+    return db.collection('students').snapshots().tapKoneksi().map((s) {
       final list = s.docs.map((d) => Student.fromDoc(d.id, d.data())).toList()
         ..sort((a, b) => a.name.compareTo(b.name));
       return list;
@@ -465,7 +468,7 @@ class FirebaseService {
       subs.add(db
           .collection(collection)
           .where('kelas', isEqualTo: k)
-          .snapshots()
+          .snapshots().tapKoneksi()
           .listen(
         (s) {
           perKelas[k] = {
@@ -507,7 +510,7 @@ class FirebaseService {
     return db
         .collection('parent_links')
         .where('parentUid', isEqualTo: parentUid)
-        .snapshots()
+        .snapshots().tapKoneksi()
         .map((s) =>
             s.docs.map((d) => ParentLink.fromDoc(d.id, d.data())).toList());
   }
@@ -519,7 +522,7 @@ class FirebaseService {
         : db
             .collection('parent_links')
             .where('waliKelasUid', isEqualTo: waliKelasUid);
-    return q.snapshots().map((s) {
+    return q.snapshots().tapKoneksi().map((s) {
       final list = s.docs
           .map((d) => ParentLink.fromDoc(d.id, d.data()))
           .toList()
@@ -654,7 +657,7 @@ class FirebaseService {
 
   Stream<List<Grade>> gradesFor(String nis) {
     if (!_ready) return Stream.value(const []);
-    return _academicQuery('grades', nis).snapshots().map((s) {
+    return _academicQuery('grades', nis).snapshots().tapKoneksi().map((s) {
       final list = s.docs
           .map((d) => Grade.fromDoc(d.id, d.data()))
           .where((g) => Session.isWali ? g.nis == nis : true)
@@ -675,7 +678,7 @@ class FirebaseService {
         compare: (a, b) => b.tanggal.compareTo(a.tanggal),
       );
     }
-    return db.collection('grades').snapshots().map((s) {
+    return db.collection('grades').snapshots().tapKoneksi().map((s) {
       final list = s.docs.map((d) => Grade.fromDoc(d.id, d.data())).toList()
         ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
       return list;
@@ -704,7 +707,7 @@ class FirebaseService {
 
   Stream<List<Attendance>> attendanceFor(String nis) {
     if (!_ready) return Stream.value(const []);
-    return _academicQuery('attendance', nis).snapshots().map((s) {
+    return _academicQuery('attendance', nis).snapshots().tapKoneksi().map((s) {
       final list = s.docs
           .map((d) => Attendance.fromDoc(d.id, d.data()))
           .where((a) => Session.isWali ? a.nis == nis : true)
@@ -725,7 +728,7 @@ class FirebaseService {
         compare: (a, b) => b.tanggal.compareTo(a.tanggal),
       );
     }
-    return db.collection('attendance').snapshots().map((s) {
+    return db.collection('attendance').snapshots().tapKoneksi().map((s) {
       final list = s.docs
           .map((d) => Attendance.fromDoc(d.id, d.data()))
           .toList()
@@ -786,7 +789,7 @@ class FirebaseService {
     if (onlyVisible && (Session.isSiswa || Session.isWali)) {
       q = q.where('visibility', isEqualTo: 'terlihat');
     }
-    return q.snapshots().map((s) {
+    return q.snapshots().tapKoneksi().map((s) {
       final list = s.docs
           .map((d) => TeacherNote.fromDoc(d.id, d.data()))
           .where((n) => Session.isWali ? n.nis == nis : true)
@@ -808,7 +811,7 @@ class FirebaseService {
         compare: (a, b) => b.createdAt.compareTo(a.createdAt),
       );
     }
-    return db.collection('teacher_notes').snapshots().map((s) {
+    return db.collection('teacher_notes').snapshots().tapKoneksi().map((s) {
       final list = s.docs
           .map((d) => TeacherNote.fromDoc(d.id, d.data()))
           .toList()
@@ -846,7 +849,7 @@ class FirebaseService {
     if (!_ready) return Stream.value(const []);
     return _firstThenLive(
       () async => _mapMadings(await db.collection('madings').get()),
-      db.collection('madings').snapshots().map(_mapMadings),
+      db.collection('madings').snapshots().tapKoneksi().map(_mapMadings),
     );
   }
 
@@ -910,7 +913,7 @@ class FirebaseService {
     if (!_ready) return Stream.value(const []);
     return _firstThenLive(
       () async => _mapAgendas(await db.collection('agendas').get()),
-      db.collection('agendas').snapshots().map(_mapAgendas),
+      db.collection('agendas').snapshots().tapKoneksi().map(_mapAgendas),
     );
   }
 
@@ -947,7 +950,7 @@ class FirebaseService {
     final q = mineUid == null
         ? db.collection('complaints')
         : db.collection('complaints').where('ownerUid', isEqualTo: mineUid);
-    return q.snapshots().map((s) {
+    return q.snapshots().tapKoneksi().map((s) {
       final list = s.docs.map((d) => Complaint.fromDoc(d.id, d.data())).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
@@ -992,7 +995,7 @@ class FirebaseService {
     } else if (waliKelasUid != null) {
       q = q.where('waliKelasUid', isEqualTo: waliKelasUid);
     }
-    return q.snapshots().map((s) {
+    return q.snapshots().tapKoneksi().map((s) {
       final list = s.docs
           .map((d) => Aspiration.fromDoc(d.id, d.data()))
           .toList()
@@ -1035,7 +1038,7 @@ class FirebaseService {
 
   Stream<List<LfItem>> lfItemsStream() {
     if (!_ready) return Stream.value(const []);
-    return db.collection('lf_items').snapshots().map((s) {
+    return db.collection('lf_items').snapshots().tapKoneksi().map((s) {
       final list = s.docs.map((d) => LfItem.fromDoc(d.id, d.data())).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
@@ -1044,7 +1047,7 @@ class FirebaseService {
 
   Stream<List<LfClaim>> lfClaimsStream() {
     if (!_ready) return Stream.value(const []);
-    return db.collection('lf_claims').snapshots().map((s) {
+    return db.collection('lf_claims').snapshots().tapKoneksi().map((s) {
       final list = s.docs.map((d) => LfClaim.fromDoc(d.id, d.data())).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
@@ -1100,7 +1103,7 @@ class FirebaseService {
 
   Stream<List<Facility>> facilitiesStream() {
     if (!_ready) return Stream.value(const []);
-    return db.collection('facilities').snapshots().map((s) {
+    return db.collection('facilities').snapshots().tapKoneksi().map((s) {
       final list = s.docs.map((d) => Facility.fromDoc(d.id, d.data())).toList()
         ..sort((a, b) => a.name.compareTo(b.name));
       return list;
@@ -1117,7 +1120,7 @@ class FirebaseService {
     final q = mineUid == null
         ? db.collection('bookings')
         : db.collection('bookings').where('ownerUid', isEqualTo: mineUid);
-    return q.snapshots().map((s) {
+    return q.snapshots().tapKoneksi().map((s) {
       final list = s.docs
           .map((d) => BookingReq.fromDoc(d.id, d.data()))
           .toList()
@@ -1205,7 +1208,7 @@ class FirebaseService {
     final q = all ? col : col.where('active', isEqualTo: true);
     return _firstThenLive(
       () async => _mapProducts(await q.get()),
-      q.snapshots().map(_mapProducts),
+      q.snapshots().tapKoneksi().map(_mapProducts),
     );
   }
 
@@ -1232,7 +1235,7 @@ class FirebaseService {
     final q = buyerUid == null
         ? db.collection('orders')
         : db.collection('orders').where('buyerUid', isEqualTo: buyerUid);
-    return q.snapshots().map((s) {
+    return q.snapshots().tapKoneksi().map((s) {
       final list = s.docs.map((d) => Order.fromDoc(d.id, d.data())).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
@@ -1287,7 +1290,7 @@ class FirebaseService {
 
   Stream<List<AppNotif>> notifsStream() {
     if (!_ready) return Stream.value(const []);
-    return db.collection('notifications').snapshots().map((s) {
+    return db.collection('notifications').snapshots().tapKoneksi().map((s) {
       final list = s.docs.map((d) => AppNotif.fromDoc(d.id, d.data())).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
@@ -1330,7 +1333,7 @@ class FirebaseService {
 
   Stream<List<ApprovalLog>> logsStream() {
     if (!_ready) return Stream.value(const []);
-    return db.collection('approval_logs').snapshots().map((s) {
+    return db.collection('approval_logs').snapshots().tapKoneksi().map((s) {
       final list = s.docs
           .map((d) => ApprovalLog.fromDoc(d.id, d.data()))
           .toList()

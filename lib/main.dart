@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart' hide FirebaseService;
 import 'package:flutter/foundation.dart';
 import 'package:sekolahku/core/galat.dart';
+import 'package:sekolahku/core/koneksi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 // `hide Session`: Supabase (gotrue) juga punya kelas `Session`, bentrok
@@ -145,11 +146,30 @@ class _BootGateState extends State<BootGate> {
   late final Future<void> _cekSesi = _muatSesi();
   bool _selesai = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // Denyut pemeriksaan koneksi: memastikan pita "Mode offline" muncul
+    // walau jaringan putus di tengah pemakaian (saat Firestore diam).
+    Koneksi.mulaiPantau();
+  }
+
+  @override
+  void dispose() {
+    Koneksi.hentikanPantau();
+    super.dispose();
+  }
+
   Future<void> _muatSesi() async {
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user != null) {
-        final appUser = await FirebaseService.i.userOnce(user.uid);
+        // Batas waktu WAJIB: kalau Firestore tidak menjawab (offline / diblokir),
+        // pembacaan dokumen user bisa menggantung selamanya dan lapisan logo
+        // tidak pernah dilepas -> aplikasi terlihat macet di splash.
+        final appUser = await FirebaseService.i
+            .userOnce(user.uid)
+            .timeout(const Duration(seconds: 6), onTimeout: () => null);
         if (appUser != null && appUser.active) Session.user = appUser;
       }
     } catch (e) {

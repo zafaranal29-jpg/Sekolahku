@@ -119,11 +119,21 @@ String fmtTime(DateTime d) =>
 
 String fmtDateTime(DateTime d) => '${fmtDate(d)} · ${fmtTime(d)}';
 
+/// Waktu relatif untuk umpan aktivitas: "Baru saja", "12 menit lalu",
+/// "3 jam lalu", "Kemarin · 14:20", "4 hari lalu", lalu tanggal absolut.
+///
+/// "Kemarin" selalu menyertakan jam — tanpa itu, pengguna tidak bisa
+/// membedakan pengumuman pagi dan sore di hari yang sama.
 String fmtRelative(DateTime d) {
-  final diff = DateTime.now().difference(d);
+  final now = DateTime.now();
+  final diff = now.difference(d);
   if (diff.inMinutes < 1) return 'Baru saja';
   if (diff.inMinutes < 60) return '${diff.inMinutes} menit lalu';
   if (diff.inHours < 24) return '${diff.inHours} jam lalu';
+  final hari = DateTime(now.year, now.month, now.day)
+      .difference(DateTime(d.year, d.month, d.day))
+      .inDays;
+  if (hari == 1) return 'Kemarin · ${fmtTime(d)}';
   if (diff.inDays < 7) return '${diff.inDays} hari lalu';
   return fmtDate(d);
 }
@@ -138,6 +148,9 @@ DateTime? parseTs(dynamic v) {
     final dynamic dyn = v;
     final dynamic t = dyn.toDate();
     if (t is DateTime) return t;
-  } catch (_) {}
+  } catch (_) {
+    // Objek tanpa toDate() memang bukan timestamp. Lapisan model sengaja
+    // bebas import Flutter, jadi tidak ada logging di sini.
+  }
   return null;
 }

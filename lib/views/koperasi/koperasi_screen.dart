@@ -351,9 +351,12 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                 if (p.habis)
                   const Pill('Habis', bg: kRedBg, fg: kRed)
                 else if (qty == 0)
-                  GestureDetector(
-                    onTap: () => _tambahKeKeranjang(p),
-                    child: Container(
+                  Semantics(
+                    button: true,
+                    label: 'Tambah ${p.name} ke keranjang',
+                    child: GestureDetector(
+                      onTap: () => _tambahKeKeranjang(p),
+                      child: Container(
                         width: 28,
                         height: 28,
                         alignment: Alignment.center,
@@ -362,6 +365,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                             borderRadius: BorderRadius.circular(9)),
                         child: const Icon(Icons.add_rounded,
                             size: 17, color: Colors.white)),
+                    ),
                   )
                 else
                   Row(mainAxisSize: MainAxisSize.min, children: [
@@ -439,7 +443,11 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
       setSheet(() {}); // sheet ikut segar tanpa ditutup
     }
 
-    Widget tombol(IconData ikon, VoidCallback? onTap) => InkWell(
+    Widget tombol(IconData ikon, VoidCallback? onTap) => Semantics(
+          button: true,
+          enabled: onTap != null,
+          label: ikon == Icons.add_rounded ? 'Tambah jumlah' : 'Kurangi jumlah',
+          child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(99),
           child: Container(
@@ -454,7 +462,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
             child:
                 Icon(ikon, size: 16, color: onTap == null ? kLine : kPrimary),
           ),
-        );
+        ));
 
     return Row(mainAxisSize: MainAxisSize.min, children: [
       tombol(Icons.remove_rounded, qty > 0 ? () => ubah(-1) : null),
