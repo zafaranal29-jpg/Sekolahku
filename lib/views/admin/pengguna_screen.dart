@@ -214,7 +214,12 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
           ),
           Switch(
             value: u.active,
-            activeThumbColor: kPrimary,
+            // Thumb navy di atas track navy membuatnya tampak menonjol keluar
+            // track (bug tampilan). Material 3: thumb putih, track navy.
+            activeThumbColor: Colors.white,
+            activeTrackColor: kPrimary,
+            inactiveThumbColor: Colors.white,
+            inactiveTrackColor: kLine,
             onChanged: (v) async {
               await FirebaseService.i.setUserActive(uid: u.uid, active: v);
               if (c.mounted) {

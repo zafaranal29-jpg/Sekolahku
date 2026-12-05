@@ -493,8 +493,9 @@ class _AbsenFormState extends State<AbsenForm> {
                   ]),
                   const SizedBox(height: 8),
                   if (inKelas.isEmpty)
-                    const EmptyState('🧑‍🎓', 'Pilih kelas',
-                        sub: 'Daftar siswa akan muncul di sini.')
+                    const EmptyState('🧑‍🎓', 'Pilih kelas & mapel',
+                        sub: 'Daftar siswa muncul setelah kelas dan mata '
+                            'pelajaran dipilih.')
                   else ...[
                     const SectionHead('Tandai kehadiran'),
                     for (final s in inKelas)
@@ -531,7 +532,13 @@ class _AbsenFormState extends State<AbsenForm> {
           },
         ),
         const SizedBox(height: 8),
-        Btn(busy ? 'Menyimpan...' : 'Simpan absensi', busy ? null : _save),
+        // Tombol redup sampai datanya siap: sebelumnya tampil aktif penuh
+        // padahal belum ada kelas/mapel/siswa dan hanya memunculkan toast.
+        Btn(
+            busy ? 'Menyimpan...' : 'Simpan absensi',
+            (busy || kelas == null || mapel.isEmpty || status.isEmpty)
+                ? null
+                : _save),
       ]);
 
   /// Mapel yang boleh dipilih: admin semua, guru hanya mapel yang diampu.

@@ -154,3 +154,26 @@ DateTime? parseTs(dynamic v) {
   }
   return null;
 }
+
+
+/// Inisial untuk avatar bulat.
+///
+/// Nama wali murid di data berawalan gelar sapaan ("Ibu Mega Ramadhani"),
+/// sehingga inisial naif menghasilkan "I" — bukan huruf nama orangnya.
+const _sapaan = [
+  'ibu', 'bapak', 'pak', 'bu', 'bpk', 'sdr', 'sdri', 'hj', 'h', 'drs', 'dr',
+  'prof', 'ust', 'ustadz', 'ustadzah',
+];
+
+String inisialNama(String nama) {
+  final bersih = nama.trim();
+  if (bersih.isEmpty) return '?';
+  final kata = bersih.split(RegExp(r'\s+'));
+  var inti = kata.first;
+  if (kata.length > 1 &&
+      _sapaan.contains(inti.toLowerCase().replaceAll('.', ''))) {
+    inti = kata[1];
+  }
+  if (inti.isEmpty) return '?';
+  return inti.substring(0, 1).toUpperCase();
+}

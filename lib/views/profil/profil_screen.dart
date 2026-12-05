@@ -59,9 +59,7 @@ class _ProfilBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) {
-    final initial = user.name.trim().isEmpty
-        ? '?'
-        : user.name.trim().characters.first.toUpperCase();
+    final initial = inisialNama(user.name);
     return AppPage.named('Profil', back: true, children: [
       // ------------------------------------------------ kartu identitas
       GCard(

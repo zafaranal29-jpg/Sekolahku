@@ -398,7 +398,9 @@ class Chips extends StatelessWidget {
       child: ShaderMask(
           shaderCallback: (r) => const LinearGradient(
                 colors: [Colors.black, Colors.black, Colors.transparent],
-                stops: [0, .92, 1],
+                // Fade lebih lebar: chip yang terpotong harus terbaca
+                // "masih bisa digeser", bukan "layout rusak".
+                stops: [0, .82, 1],
               ).createShader(r),
           blendMode: BlendMode.dstIn,
           child: ListView(scrollDirection: Axis.horizontal, children: [
@@ -417,7 +419,9 @@ class Chips extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                           fontSize: 12),
                       shape: const StadiumBorder(),
-                      onSelected: (_) => onSelect(i)))
+                      onSelected: (_) => onSelect(i))),
+            // Ruang ekstra: tanpa ini chip terakhir selalu terpotong di tepi.
+            const SizedBox(width: 24),
           ])));
 }
 
@@ -526,7 +530,10 @@ class AppPage extends StatelessWidget {
                     child: ListView(
                         key: PageStorageKey<String>('app-page-$v'),
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                        // FAB menutupi ~72 px terakhir; tanpa ruang ini tombol
+                        // pada kartu terakhir tidak bisa ditekan.
+                        padding: EdgeInsets.fromLTRB(
+                            20, 8, 20, fab == null ? 24 : 96),
                         children: children)))),
         if (bottom != null)
           Padding(

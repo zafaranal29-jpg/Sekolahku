@@ -7,6 +7,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:sekolahku/core/koneksi.dart';
+import 'package:sekolahku/core/pesanan_stok.dart';
 import 'package:sekolahku/firebase_options.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/content.dart';
@@ -1183,7 +1184,9 @@ class FirebaseService {
     });
     if (approve) {
       // Booking yang disetujui otomatis muncul di kalender sekolah.
-      await db.collection('agendas').doc().set(AgendaEvent(
+      // ID tetap per booking: menyetujui dua kali (atau menyetujui lalu
+      // membatalkan) tidak lagi menggandakan entri kalender.
+      await db.collection('agendas').doc('booking-${b.id}').set(AgendaEvent(
             id: '',
             title: 'Booking ${b.facilityName}',
             desc: b.purpose,
@@ -1277,21 +1280,36 @@ class FirebaseService {
     required String status,
     String? note,
   }) async {
-    final wasConfirmed = o.status != 'Menunggu Verifikasi';
-    final willConfirm = status == 'Dikonfirmasi' || status == 'Siap Diambil';
-    if (!wasConfirmed && willConfirm) {
-      final batch = db.batch();
+    final orderRef = db.collection('orders').doc(o.id);
+    // Transaksi + status dibaca ULANG dari server: keputusan dari objek `o`
+    // yang tampil di layar bisa basi (dua ketukan cepat, dua perangkat, atau
+    // pesanan yang sudah diubah orang lain) sehingga stok bisa terpotong dua
+    // kali. Di dalam transaksi, perpindahan statusnya idempoten.
+    await db.runTransaction((tx) async {
+      final snap = await tx.get(orderRef);
+      if (!snap.exists) {
+        throw Exception('Pesanan ini sudah tidak ada.');
+      }
+      final dari = (snap.data()?['status'] as String?) ?? '';
+      final aksi = aksiStok(dari: dari, ke: status);
       for (final line in o.items) {
         final ref = db.collection('products').doc(line.productId);
-        final doc = await ref.get();
-        final stock = (doc.data()?['stock'] as num?)?.toInt() ?? 0;
-        batch.update(ref, {'stock': (stock - line.qty).clamp(0, 1 << 30)});
+        final pdoc = await tx.get(ref);
+        final stok = (pdoc.data()?['stock'] as num?)?.toInt() ?? 0;
+        if (aksi == AksiStok.potong) {
+          if (stok < line.qty) {
+            throw Exception(
+                'Stok ${line.name} tinggal $stok, pesanan meminta ${line.qty}.');
+          }
+          tx.update(ref, {'stock': stok - line.qty});
+        } else if (aksi == AksiStok.kembalikan) {
+          tx.update(ref, {'stock': stok + line.qty});
+        }
       }
-      await batch.commit();
-    }
-    await db.collection('orders').doc(o.id).update({
-      'status': status,
-      if (note != null) 'note': note,
+      tx.update(orderRef, {
+        'status': status,
+        if (note != null) 'note': note,
+      });
     });
     await notify(
       title: 'Status pesanan: $status',

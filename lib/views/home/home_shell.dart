@@ -376,9 +376,7 @@ class _HomeHeader extends StatelessWidget {
         builder: (c, aku, _) {
           final nama = aku?.name ?? Session.name;
           final foto = aku?.photoUrl ?? '';
-          final initial = nama.trim().isEmpty
-              ? '?'
-              : nama.trim().characters.first.toUpperCase();
+          final initial = inisialNama(nama);
           return HeroSheen(
             child: GCard(
               child: Column(

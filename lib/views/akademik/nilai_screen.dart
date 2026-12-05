@@ -348,6 +348,9 @@ class _TeacherRecapState extends State<_TeacherRecap> {
           for (final g in list.take(6))
             Pill('${g.mapel.split(' ').first} ${g.nilai.toStringAsFixed(0)}',
                 bg: kBg, fg: kMuted),
+          // Sebelumnya 9 nilai hanya tampil 6 tanpa penjelasan.
+          if (list.length > 6)
+            Pill('+${list.length - 6} lagi', bg: kSoft, fg: kPrimary),
         ]),
       ]),
     );
