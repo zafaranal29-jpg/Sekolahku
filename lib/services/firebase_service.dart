@@ -296,6 +296,24 @@ class FirebaseService {
     });
   }
 
+  /// Profil pengguna yang sedang masuk, dibaca dari dokumennya sendiri.
+  ///
+  /// `usersStream()` membaca SELURUH koleksi `users`, dan aturan Firestore
+  /// hanya mengizinkan itu untuk admin/guru. Halaman Profil dipakai semua
+  /// peran, jadi memakai `usersStream()` di sana membuat siswa menerima
+  /// `permission-denied` dan melihat layar galat.
+  Stream<AppUser?> meStream(String uid) {
+    if (!_ready || uid.isEmpty) return Stream<AppUser?>.value(null);
+    return db
+        .collection('users')
+        .doc(uid)
+        .snapshots()
+        .tapKoneksi()
+        .map((d) => d.exists && d.data() != null
+            ? AppUser.fromDoc(d.id, d.data()!)
+            : null);
+  }
+
   Future<AppUser?> userOnce(String uid) async {
     final doc = await db.collection('users').doc(uid).get();
     if (!doc.exists) return null;

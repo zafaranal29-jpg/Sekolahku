@@ -2,7 +2,6 @@
 // preferensi notifikasi, bantuan, dan keluar.
 import 'package:flutter/material.dart';
 
-import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/role.dart';
@@ -27,23 +26,31 @@ class ProfilScreen extends StatelessWidget {
     return _stream(c);
   }
 
-  Widget _stream(BuildContext c) => StreamBuilder<List<AppUser>>(
-        stream: FirebaseService.i.usersStream(),
-        builder: (c, snap) {
-          if (snap.hasError) {
-            return GalatMuatan(pesan: pesanGalat(snap.error));
-          }
-          AppUser? me;
-          for (final u in snap.data ?? const <AppUser>[]) {
-            if (u.uid == Session.uid) me = u;
-          }
-          me ??= Session.user;
-          if (me == null) {
-            return const AppPage('Profil', [Shimmer(child: SkeletonProfile())]);
-          }
-          return _ProfilBody(user: me);
-        },
-      );
+  Widget _stream(BuildContext c) {
+    // Hanya dokumen milik sendiri: `usersStream()` membaca seluruh koleksi dan
+    // ditolak aturan Firestore untuk siswa (layar jadi "tidak punya akses").
+    final uid = Session.uid ?? '';
+    if (uid.isEmpty) {
+      final me = Session.user;
+      if (me == null) {
+        return const AppPage('Profil', [Shimmer(child: SkeletonProfile())]);
+      }
+      return _ProfilBody(user: me);
+    }
+    return StreamBuilder<AppUser?>(
+      stream: FirebaseService.i.meStream(uid),
+      builder: (c, snap) {
+        if (snap.hasError) {
+          return GalatMuatan.dari(snap.error);
+        }
+        final me = snap.data ?? Session.user;
+        if (me == null) {
+          return const AppPage('Profil', [Shimmer(child: SkeletonProfile())]);
+        }
+        return _ProfilBody(user: me);
+      },
+    );
+  }
 }
 
 class _ProfilBody extends StatelessWidget {
@@ -613,7 +620,7 @@ class _AnakTertaut extends StatelessWidget {
         stream: FirebaseService.i.linksForParent(uid),
         builder: (c, snap) {
           if (snap.hasError) {
-            return GalatMuatan(pesan: pesanGalat(snap.error));
+            return GalatMuatan.dari(snap.error);
           }
           if (snap.connectionState == ConnectionState.waiting &&
               !snap.hasData) {
@@ -694,7 +701,7 @@ void showAjukanTautanSheet(BuildContext c) {
               stream: FirebaseService.i.classesStream(),
               builder: (c2, snap) {
                 if (snap.hasError) {
-                  return GalatMuatan(pesan: pesanGalat(snap.error));
+                  return GalatMuatan.dari(snap.error);
                 }
                 final items = (snap.data ?? [])
                     .map((e) => e.nama)

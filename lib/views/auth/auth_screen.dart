@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/services/auth_service.dart';
@@ -462,7 +461,7 @@ class _KelasPicker extends StatelessWidget {
         stream: FirebaseService.i.classesStream(),
         builder: (c, snap) {
           if (snap.hasError) {
-            return GalatMuatan(pesan: pesanGalat(snap.error));
+            return GalatMuatan.dari(snap.error);
           }
           final items = (snap.data ?? [])
               .map((e) => e.nama)

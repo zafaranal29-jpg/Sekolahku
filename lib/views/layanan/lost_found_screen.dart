@@ -34,7 +34,7 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
             stream: FirebaseService.i.lfItemsStream(),
             builder: (c, snap) {
               if (snap.hasError) {
-                return GalatMuatan(pesan: pesanGalat(snap.error));
+                return GalatMuatan.dari(snap.error);
               }
               if (!snap.hasData) {
                 return const TundaGalat(
@@ -152,7 +152,7 @@ class LfDetail extends StatelessWidget {
         stream: FirebaseService.i.lfClaimsStream(),
         builder: (c, snap) {
           if (snap.hasError) {
-            return GalatMuatan(pesan: pesanGalat(snap.error));
+            return GalatMuatan.dari(snap.error);
           }
           if (!snap.hasData) {
             return const TundaGalat(

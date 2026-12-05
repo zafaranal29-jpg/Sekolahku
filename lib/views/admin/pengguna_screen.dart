@@ -132,7 +132,7 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
           stream: FirebaseService.i.usersStream(),
           builder: (c, snap) {
             if (snap.hasError) {
-              return GalatMuatan(pesan: pesanGalat(snap.error));
+              return GalatMuatan.dari(snap.error);
             }
             if (!snap.hasData) {
               return const TundaGalat(
@@ -409,7 +409,7 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
           stream: FirebaseService.i.classesStream(),
           builder: (c, snap) {
             if (snap.hasError) {
-              return GalatMuatan(pesan: pesanGalat(snap.error));
+              return GalatMuatan.dari(snap.error);
             }
             final classes = snap.data ?? const <SchoolClass>[];
             return Card2(
@@ -464,7 +464,7 @@ class _PenggunaScreenState extends State<PenggunaScreen> {
           stream: FirebaseService.i.studentsStream(),
           builder: (c, snap) {
             if (snap.hasError) {
-              return GalatMuatan(pesan: pesanGalat(snap.error));
+              return GalatMuatan.dari(snap.error);
             }
             if (!snap.hasData) {
               return const TundaGalat(
@@ -735,7 +735,7 @@ class _AkunFormState extends State<AkunForm> {
             stream: FirebaseService.i.classesStream(),
             builder: (c, snap) {
               if (snap.hasError) {
-                return GalatMuatan(pesan: pesanGalat(snap.error));
+                return GalatMuatan.dari(snap.error);
               }
               final classes = snap.data ?? const <SchoolClass>[];
               return _PilihChips(
@@ -766,7 +766,7 @@ class _AkunFormState extends State<AkunForm> {
         stream: FirebaseService.i.classesStream(),
         builder: (c, snap) {
           if (snap.hasError) {
-            return GalatMuatan(pesan: pesanGalat(snap.error));
+            return GalatMuatan.dari(snap.error);
           }
           final items = (snap.data ?? []).map((e) => e.nama).toList();
           return DropdownButtonFormField<String>(

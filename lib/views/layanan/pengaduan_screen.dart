@@ -32,7 +32,7 @@ class PengaduanScreen extends StatelessWidget {
               .complaintsStream(mineUid: mine ? Session.uid : null),
           builder: (c, snap) {
             if (snap.hasError) {
-              return GalatMuatan(pesan: pesanGalat(snap.error));
+              return GalatMuatan.dari(snap.error);
             }
             if (!snap.hasData) {
               return const TundaGalat(

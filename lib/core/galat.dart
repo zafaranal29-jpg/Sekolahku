@@ -70,3 +70,60 @@ String pesanGalat(Object? e, {String? aksi}) {
   if (t.contains('bentrok')) return 'Jadwal bentrok, pilih jam lain.';
   return '$awalan. Silakan coba lagi.';
 }
+
+
+/// Kode galat yang sudah dinormalkan (FirebaseException atau teks bebas).
+String? kodeGalat(Object? e) {
+  if (e is FirebaseException) return e.code;
+  final t = (e?.toString() ?? '').toLowerCase();
+  if (t.contains('permission-denied') || t.contains('permission denied')) {
+    return 'permission-denied';
+  }
+  if (t.contains('unavailable') ||
+      t.contains('network') ||
+      t.contains('timeout') ||
+      t.contains('socket') ||
+      t.contains('connection')) {
+    return 'unavailable';
+  }
+  if (t.contains('unauthenticated')) return 'unauthenticated';
+  return null;
+}
+
+/// Judul pendek untuk panel galat.
+///
+/// Panel butuh kalimat setengah pendek, bukan pesan toast seperti
+/// "Gagal: Anda tidak punya akses…". Nada untuk penolakan akses juga berbeda:
+/// itu bukan kegagalan sesaat, jadi jangan disuruh "coba lagi".
+String judulGalat(Object? e) {
+  switch (kodeGalat(e)) {
+    case 'permission-denied':
+      return 'Data ini tidak bisa diakses';
+    case 'unauthenticated':
+      return 'Sesi Anda sudah berakhir';
+    case 'unavailable':
+      return 'Data gagal dimuat';
+    default:
+      return 'Data gagal dimuat';
+  }
+}
+
+/// Saran tindakan yang cocok dengan jenis galatnya.
+String saranGalat(Object? e) {
+  switch (kodeGalat(e)) {
+    case 'permission-denied':
+      return 'Akun Anda tidak punya izin untuk data ini. '
+          'Hubungi admin sekolah kalau menurut Anda ini keliru.';
+    case 'unauthenticated':
+      return 'Silakan masuk lagi untuk melanjutkan.';
+    case 'unavailable':
+      return 'Periksa koneksi internet Anda, lalu coba lagi.';
+    default:
+      return 'Silakan coba lagi sebentar lagi.';
+  }
+}
+
+/// `true` bila mengulang permintaan tidak akan mengubah apa pun
+/// (mis. akses ditolak aturan Firestore).
+bool galatPermanen(Object? e) =>
+    kodeGalat(e) == 'permission-denied' || kodeGalat(e) == 'unauthenticated';

@@ -175,7 +175,7 @@ class _Recap extends StatelessWidget {
         stream: FirebaseService.i.attendanceFor(nis),
         builder: (c, snap) {
           if (snap.hasError) {
-            return GalatMuatan(pesan: pesanGalat(snap.error));
+            return GalatMuatan.dari(snap.error);
           }
           if (!snap.hasData) return const TundaGalat(child: LoadingBox());
           final list = snap.data ?? const <Attendance>[];
@@ -299,7 +299,7 @@ class _ClassRecap extends StatelessWidget {
         stream: FirebaseService.i.studentsStream(),
         builder: (c, ss) {
           if (ss.hasError) {
-            return GalatMuatan(pesan: pesanGalat(ss.error));
+            return GalatMuatan.dari(ss.error);
           }
           final students = ss.data ?? const <Student>[];
           final kelas = Session.isWaliKelas ? Session.waliKelas : null;
@@ -313,7 +313,7 @@ class _ClassRecap extends StatelessWidget {
             stream: FirebaseService.i.allAttendance(),
             builder: (c, as) {
               if (as.hasError) {
-                return GalatMuatan(pesan: pesanGalat(as.error));
+                return GalatMuatan.dari(as.error);
               }
               final all = as.data ?? const <Attendance>[];
               return Column(
@@ -413,7 +413,7 @@ class _AbsenFormState extends State<AbsenForm> {
           stream: FirebaseService.i.studentsStream(),
           builder: (c, snap) {
             if (snap.hasError) {
-              return GalatMuatan(pesan: pesanGalat(snap.error));
+              return GalatMuatan.dari(snap.error);
             }
             final students = snap.data ?? const <Student>[];
             final kelasList = students.map((s) => s.kelas).toSet().toList()

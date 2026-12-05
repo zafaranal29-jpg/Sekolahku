@@ -132,7 +132,7 @@ class _StudentGrades extends StatelessWidget {
         stream: FirebaseService.i.gradesFor(nis),
         builder: (c, snap) {
           if (snap.hasError) {
-            return GalatMuatan(pesan: pesanGalat(snap.error));
+            return GalatMuatan.dari(snap.error);
           }
           if (!snap.hasData) return const TundaGalat(child: LoadingBox());
           final grades = snap.data ?? const <Grade>[];
@@ -274,7 +274,7 @@ class _TeacherRecapState extends State<_TeacherRecap> {
         stream: FirebaseService.i.studentsStream(),
         builder: (c, ss) {
           if (ss.hasError) {
-            return GalatMuatan(pesan: pesanGalat(ss.error));
+            return GalatMuatan.dari(ss.error);
           }
           final students = ss.data ?? const <Student>[];
           final kelasList = students.map((s) => s.kelas).toSet().toList()
@@ -300,7 +300,7 @@ class _TeacherRecapState extends State<_TeacherRecap> {
               stream: FirebaseService.i.allGrades(),
               builder: (c, gs) {
                 if (gs.hasError) {
-                  return GalatMuatan(pesan: pesanGalat(gs.error));
+                  return GalatMuatan.dari(gs.error);
                 }
                 if (!gs.hasData) return const LoadingBox();
                 final grades = (gs.data ?? [])
@@ -375,7 +375,7 @@ class _NilaiFormState extends State<NilaiForm> {
           stream: FirebaseService.i.studentsStream(),
           builder: (c, snap) {
             if (snap.hasError) {
-              return GalatMuatan(pesan: pesanGalat(snap.error));
+              return GalatMuatan.dari(snap.error);
             }
             final students = snap.data ?? const <Student>[];
             final kelasList = students.map((s) => s.kelas).toSet().toList()

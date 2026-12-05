@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/services/firebase_service.dart';
 
 import 'package:sekolahku/models/academic.dart';
@@ -196,7 +195,7 @@ class _GantiAnak extends StatelessWidget {
         stream: FirebaseService.i.linksForParent(Session.uid ?? ''),
         builder: (c, snap) {
           if (snap.hasError) {
-            return GalatMuatan(pesan: pesanGalat(snap.error));
+            return GalatMuatan.dari(snap.error);
           }
           final anak = (snap.data ?? []).where((l) => l.approved).toList();
           if (anak.length < 2) return const SizedBox.shrink();

@@ -4,6 +4,7 @@ import 'package:sekolahku/widgets/skeleton.dart';
 
 import 'package:flutter/material.dart' hide Page;
 
+import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/koneksi.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/widgets/animations.dart';
@@ -812,8 +813,30 @@ class _TundaGalatState extends State<TundaGalat> {
 /// berputar selamanya — pengguna tidak tahu aplikasinya gagal, bukan lambat.
 class GalatMuatan extends StatelessWidget {
   final String pesan;
+
+  /// Saran tindakan; kalau kosong memakai saran umum.
+  final String? saran;
   final VoidCallback? onRetry;
-  const GalatMuatan({super.key, required this.pesan, this.onRetry});
+
+  /// `false` untuk galat yang tidak akan berubah walau diulang (akses ditolak).
+  final bool bisaDiulang;
+
+  const GalatMuatan({
+    super.key,
+    required this.pesan,
+    this.saran,
+    this.onRetry,
+    this.bisaDiulang = true,
+  });
+
+  /// Panel galat yang menyimpulkan sendiri judul, saran, dan bisa/tidaknya
+  /// diulang dari objek galatnya.
+  factory GalatMuatan.dari(Object? galat, {VoidCallback? onRetry}) => GalatMuatan(
+        pesan: judulGalat(galat),
+        saran: saranGalat(galat),
+        onRetry: onRetry,
+        bisaDiulang: !galatPermanen(galat),
+      );
 
   @override
   Widget build(BuildContext c) => Padding(
@@ -824,19 +847,27 @@ class GalatMuatan extends StatelessWidget {
               height: 62,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                  color: kRedBg, borderRadius: BorderRadius.circular(20)),
-              child:
-                  const Icon(Icons.cloud_off_rounded, size: 26, color: kRed)),
+                  // Penolakan akses bukan gangguan jaringan: ikonnya gembok,
+                  // warnanya netral, bukan merah "error".
+                  color: bisaDiulang ? kRedBg : kSoft,
+                  borderRadius: BorderRadius.circular(20)),
+              child: Icon(
+                  bisaDiulang
+                      ? Icons.cloud_off_rounded
+                      : Icons.lock_outline_rounded,
+                  size: 26,
+                  color: bisaDiulang ? kRed : kPrimary)),
           const SizedBox(height: 12),
           Text(pesan,
               textAlign: TextAlign.center,
               style:
                   const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
           const SizedBox(height: 4),
-          const Text('Periksa koneksi internet Anda, lalu coba lagi.',
+          Text(saran ?? 'Silakan coba lagi sebentar lagi.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: kMuted, fontSize: 12)),
+              style: const TextStyle(color: kMuted, fontSize: 12)),
           const SizedBox(height: 10),
+          if (bisaDiulang)
           SizedBox(
             height: 40,
             child: Semantics(

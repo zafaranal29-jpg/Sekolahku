@@ -66,7 +66,7 @@ class BookingScreen extends StatelessWidget {
               .bookingsStream(mineUid: mine ? Session.uid : null),
           builder: (c, snap) {
             if (snap.hasError) {
-              return GalatMuatan(pesan: pesanGalat(snap.error));
+              return GalatMuatan.dari(snap.error);
             }
             if (!snap.hasData) {
               return const TundaGalat(
@@ -202,7 +202,7 @@ class _BookingFormState extends State<BookingForm> {
           stream: FirebaseService.i.facilitiesStream(),
           builder: (c, snap) {
             if (snap.hasError) {
-              return GalatMuatan(pesan: pesanGalat(snap.error));
+              return GalatMuatan.dari(snap.error);
             }
             final list = (snap.data ?? []).where((f) => f.active).toList();
             final valid = list.any((f) => f.id == facilityId);

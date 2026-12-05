@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/content.dart';
 import 'package:sekolahku/models/role.dart';
@@ -83,7 +82,7 @@ class _KalenderScreenState extends State<KalenderScreen> {
                 stream: FirebaseService.i.agendasStream(),
                 builder: (c, snap) {
                   if (snap.hasError) {
-                    return GalatMuatan(pesan: pesanGalat(snap.error));
+                    return GalatMuatan.dari(snap.error);
                   }
                   final all = snap.data ?? const <AgendaEvent>[];
                   final visible = all.where(_visible).toList();
@@ -106,7 +105,7 @@ class _KalenderScreenState extends State<KalenderScreen> {
             stream: FirebaseService.i.agendasStream(),
             builder: (c, snap) {
               if (snap.hasError) {
-                return GalatMuatan(pesan: pesanGalat(snap.error));
+                return GalatMuatan.dari(snap.error);
               }
               if (!snap.hasData) {
                 return const TundaGalat(

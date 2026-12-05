@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/session.dart';
 import 'package:sekolahku/services/firebase_service.dart';
@@ -57,7 +56,7 @@ class WaliChildScope extends StatelessWidget {
             stream: FirebaseService.i.linksForParent(Session.uid ?? ''),
             builder: (c, snap) {
               if (snap.hasError) {
-                return GalatMuatan(pesan: pesanGalat(snap.error));
+                return GalatMuatan.dari(snap.error);
               }
               final approved = (snap.data ?? const <ParentLink>[])
                   .where((l) => l.approved)

@@ -66,7 +66,7 @@ class CatatanScreen extends StatelessWidget {
           stream: FirebaseService.i.allNotes(),
           builder: (c, snap) {
             if (snap.hasError) {
-              return GalatMuatan(pesan: pesanGalat(snap.error));
+              return GalatMuatan.dari(snap.error);
             }
             if (!snap.hasData) return const TundaGalat(child: LoadingBox());
             var notes = snap.data ?? const <TeacherNote>[];
@@ -154,7 +154,7 @@ class CatatanScreen extends StatelessWidget {
           stream: FirebaseService.i.notesFor(nis, onlyVisible: true),
           builder: (c, snap) {
             if (snap.hasError) {
-              return GalatMuatan(pesan: pesanGalat(snap.error));
+              return GalatMuatan.dari(snap.error);
             }
             if (!snap.hasData) return const TundaGalat(child: LoadingBox());
             final notes = snap.data ?? const <TeacherNote>[];
@@ -223,7 +223,7 @@ class _CatatanFormState extends State<CatatanForm> {
           stream: FirebaseService.i.studentsStream(),
           builder: (c, snap) {
             if (snap.hasError) {
-              return GalatMuatan(pesan: pesanGalat(snap.error));
+              return GalatMuatan.dari(snap.error);
             }
             final students = snap.data ?? const <Student>[];
             final kelasList = students.map((s) => s.kelas).toSet().toList()

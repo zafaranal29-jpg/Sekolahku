@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/content.dart';
@@ -104,7 +103,7 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
         stream: FirebaseService.i.usersStream(),
         builder: (c, snap) {
           if (snap.hasError) {
-            return GalatMuatan(pesan: pesanGalat(snap.error));
+            return GalatMuatan.dari(snap.error);
           }
           if (!snap.hasData) {
             return const TundaGalat(
@@ -184,7 +183,7 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
                 (Session.isWaliKelas && !Session.isAdmin) ? Session.uid : null),
         builder: (c, snap) {
           if (snap.hasError) {
-            return GalatMuatan(pesan: pesanGalat(snap.error));
+            return GalatMuatan.dari(snap.error);
           }
           if (!snap.hasData) {
             return const TundaGalat(
@@ -255,7 +254,7 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
         stream: FirebaseService.i.madingsStream(),
         builder: (c, snap) {
           if (snap.hasError) {
-            return GalatMuatan(pesan: pesanGalat(snap.error));
+            return GalatMuatan.dari(snap.error);
           }
           if (!snap.hasData) {
             return const TundaGalat(
@@ -335,7 +334,7 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
         stream: FirebaseService.i.bookingsStream(),
         builder: (c, snap) {
           if (snap.hasError) {
-            return GalatMuatan(pesan: pesanGalat(snap.error));
+            return GalatMuatan.dari(snap.error);
           }
           if (!snap.hasData) {
             return const TundaGalat(

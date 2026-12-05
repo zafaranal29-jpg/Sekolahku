@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/content.dart';
@@ -462,27 +461,39 @@ class _HomeHeader extends StatelessWidget {
 class _HeaderActions extends StatelessWidget {
   const _HeaderActions();
 
-  Widget _round(IconData icon, VoidCallback onTap) => Material(
-        color: kSurface,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(13),
-            side: const BorderSide(color: kLine)),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(13),
-          onTap: onTap,
-          child: SizedBox(
-              width: 38,
-              height: 38,
-              child: Icon(icon, size: 19, color: kPrimary)),
+  /// Tombol ikon di header. `label` wajib: tanpa itu pembaca layar hanya
+  /// membacakan "tombol" tanpa keterangan (hal ini terlihat saat audit
+  /// aksesibilitas — dua tombol header tidak punya nama sama sekali).
+  Widget _round(String label, IconData icon, VoidCallback onTap) => Tooltip(
+        message: label,
+        child: Semantics(
+          button: true,
+          label: label,
+          child: Material(
+            color: kSurface,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(13),
+                side: const BorderSide(color: kLine)),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(13),
+              onTap: onTap,
+              child: SizedBox(
+                  width: 38,
+                  height: 38,
+                  child: Icon(icon, size: 19, color: kPrimary)),
+            ),
+          ),
         ),
       );
 
   @override
   Widget build(BuildContext c) =>
       Row(mainAxisSize: MainAxisSize.min, children: [
-        _round(Icons.grid_view_rounded, () => go(c, const _MenuTab())),
+        _round('Menu semua fitur', Icons.grid_view_rounded,
+            () => go(c, const _MenuTab())),
         const SizedBox(width: 8),
-        _round(Icons.person_outline_rounded, () => go(c, const _AkunTab())),
+        _round('Profil saya', Icons.person_outline_rounded,
+            () => go(c, const _AkunTab())),
       ]);
 }
 
@@ -502,7 +513,7 @@ class _SiswaHome extends StatelessWidget {
             stream: FirebaseService.i.attendanceFor(nis),
             builder: (c, as) {
               if (as.hasError) {
-                return GalatMuatan(pesan: pesanGalat(as.error));
+                return GalatMuatan.dari(as.error);
               }
               final att = as.data ?? const <Attendance>[];
               final hadir = att.where((a) => a.status == 'Hadir').length;
@@ -581,7 +592,7 @@ class _WaliHomeState extends State<_WaliHome> {
           stream: FirebaseService.i.linksForParent(Session.uid ?? ''),
           builder: (c, snap) {
             if (snap.hasError) {
-              return GalatMuatan(pesan: pesanGalat(snap.error));
+              return GalatMuatan.dari(snap.error);
             }
             final approved =
                 (snap.data ?? []).where((l) => l.approved).toList();
@@ -707,7 +718,7 @@ class _AdminHome extends StatelessWidget {
           stream: FirebaseService.i.usersStream(),
           builder: (c, us) {
             if (us.hasError) {
-              return GalatMuatan(pesan: pesanGalat(us.error));
+              return GalatMuatan.dari(us.error);
             }
             final users = us.data ?? const <AppUser>[];
             final inactive = users.where((u) => !u.active).length;
@@ -715,7 +726,7 @@ class _AdminHome extends StatelessWidget {
               stream: FirebaseService.i.linksStream(),
               builder: (c, ls) {
                 if (ls.hasError) {
-                  return GalatMuatan(pesan: pesanGalat(ls.error));
+                  return GalatMuatan.dari(ls.error);
                 }
                 final links = ls.data ?? const <ParentLink>[];
                 final pendingLinks =
@@ -724,7 +735,7 @@ class _AdminHome extends StatelessWidget {
                   stream: FirebaseService.i.madingsStream(),
                   builder: (c, ms) {
                     if (ms.hasError) {
-                      return GalatMuatan(pesan: pesanGalat(ms.error));
+                      return GalatMuatan.dari(ms.error);
                     }
                     final pendingMading = (ms.data ?? [])
                         .where((m) => m.status == 'Menunggu')
@@ -777,7 +788,7 @@ class _AdminHome extends StatelessWidget {
           stream: FirebaseService.i.logsStream(),
           builder: (c, snap) {
             if (snap.hasError) {
-              return GalatMuatan(pesan: pesanGalat(snap.error));
+              return GalatMuatan.dari(snap.error);
             }
             final logs = (snap.data ?? []).take(4).toList();
             if (logs.isEmpty) {
@@ -826,7 +837,7 @@ class _KoperasiHome extends StatelessWidget {
           stream: FirebaseService.i.ordersStream(),
           builder: (c, os) {
             if (os.hasError) {
-              return GalatMuatan(pesan: pesanGalat(os.error));
+              return GalatMuatan.dari(os.error);
             }
             final orders = os.data ?? const <Order>[];
             final baru =
@@ -836,7 +847,7 @@ class _KoperasiHome extends StatelessWidget {
               stream: FirebaseService.i.productsStream(),
               builder: (c, ps) {
                 if (ps.hasError) {
-                  return GalatMuatan(pesan: pesanGalat(ps.error));
+                  return GalatMuatan.dari(ps.error);
                 }
                 final produk = ps.data ?? const <Product>[];
                 final habis = produk.where((p) => p.habis).length;
@@ -1107,7 +1118,7 @@ class _AgendaPreview extends StatelessWidget {
         stream: FirebaseService.i.agendasStream(),
         builder: (c, snap) {
           if (snap.hasError) {
-            return GalatMuatan(pesan: pesanGalat(snap.error));
+            return GalatMuatan.dari(snap.error);
           }
           if (!snap.hasData) {
             return const TundaGalat(
@@ -1162,7 +1173,7 @@ class _MadingPreview extends StatelessWidget {
         stream: FirebaseService.i.madingsStream(),
         builder: (c, snap) {
           if (snap.hasError) {
-            return GalatMuatan(pesan: pesanGalat(snap.error));
+            return GalatMuatan.dari(snap.error);
           }
           if (!snap.hasData) {
             return const TundaGalat(

@@ -91,7 +91,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
       stream: _products,
       builder: (c, snap) {
         if (snap.hasError) {
-          return GalatMuatan(pesan: pesanGalat(snap.error));
+          return GalatMuatan.dari(snap.error);
         }
         final produk =
             (snap.data ?? const <Product>[]).where((p) => p.active).toList();
@@ -826,7 +826,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
             .ordersStream(buyerUid: _isStaff ? null : Session.uid),
         builder: (c, snap) {
           if (snap.hasError) {
-            return GalatMuatan(pesan: pesanGalat(snap.error));
+            return GalatMuatan.dari(snap.error);
           }
           if (!snap.hasData) return const TundaGalat(child: LoadingBox());
           final orders = snap.data ?? const <Order>[];
@@ -920,7 +920,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
           stream: FirebaseService.i.ordersStream(),
           builder: (c, snap) {
             if (snap.hasError) {
-              return GalatMuatan(pesan: pesanGalat(snap.error));
+              return GalatMuatan.dari(snap.error);
             }
             final orders = snap.data ?? const <Order>[];
             final selesai = orders.where((o) => o.status == 'Selesai').toList();
@@ -952,7 +952,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
           stream: FirebaseService.i.productsStream(all: true),
           builder: (c, snap) {
             if (snap.hasError) {
-              return GalatMuatan(pesan: pesanGalat(snap.error));
+              return GalatMuatan.dari(snap.error);
             }
             if (!snap.hasData) return const TundaGalat(child: LoadingBox());
             final products = snap.data ?? const <Product>[];
@@ -1004,7 +1004,7 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
         stream: FirebaseService.i.ordersStream(),
         builder: (c, snap) {
           if (snap.hasError) {
-            return GalatMuatan(pesan: pesanGalat(snap.error));
+            return GalatMuatan.dari(snap.error);
           }
           if (!snap.hasData) return const TundaGalat(child: LoadingBox());
           final all = snap.data ?? const <Order>[];

@@ -61,7 +61,7 @@ class NotifScreen extends StatelessWidget {
             stream: FirebaseService.i.notifsStream(),
             builder: (c, snap) {
               if (snap.hasError) {
-                return GalatMuatan(pesan: pesanGalat(snap.error));
+                return GalatMuatan.dari(snap.error);
               }
               if (!snap.hasData) {
                 return const TundaGalat(
@@ -167,7 +167,7 @@ class NotifScreen extends StatelessWidget {
                   stream: FirebaseService.i.classesStream(),
                   builder: (c, snap) {
                     if (snap.hasError) {
-                      return GalatMuatan(pesan: pesanGalat(snap.error));
+                      return GalatMuatan.dari(snap.error);
                     }
                     final items = (snap.data ?? []).map((e) => e.nama).toList();
                     return DropdownButtonFormField<String>(
