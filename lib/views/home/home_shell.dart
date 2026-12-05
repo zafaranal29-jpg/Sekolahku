@@ -597,7 +597,10 @@ class _WaliHomeState extends State<_WaliHome> {
             final pending =
                 (snap.data ?? []).where((l) => !l.approved).toList();
             if (snap.connectionState == ConnectionState.waiting) {
-              return const LoadingBox();
+              // Kalau stream-nya diam terus (izin/jaringan), jangan biarkan
+              // skeleton berputar selamanya: setelah 8 detik ganti jadi pesan.
+              return const TundaGalat(
+                  pesan: 'Tautan anak gagal dimuat', child: LoadingBox());
             }
             if (approved.isEmpty) {
               return Column(children: [

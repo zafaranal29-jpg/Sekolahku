@@ -7,6 +7,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:sekolahku/core/koneksi.dart';
+import 'package:sekolahku/core/aliran_awal.dart';
 import 'package:sekolahku/core/stream_ulang.dart';
 import 'package:sekolahku/core/validasi.dart';
 import 'package:sekolahku/core/pesanan_stok.dart';
@@ -64,17 +65,22 @@ class FirebaseService {
   /// Di web, listener Firestore kadang tertahan di `ConnectionState.waiting`
   /// (jaringan sekolah/proxy yang memblokir streaming). Dengan membaca sekali
   /// di awal, daftar tetap tampil walau kanal realtime belum tersambung.
+  /// Baca awal dulu, lalu ikuti pembaruan langsung (lihat core/aliran_awal.dart).
   Stream<T> _firstThenLive<T>(
-      Future<T> Function() first, Stream<T> live) async* {
-    try {
-      yield await first();
-    } catch (e) {
-      if (kDebugMode) debugPrint('baca awal gagal: $e');
-      // Baca awal gagal = server tak terjangkau; beri tahu lapisan UI.
-      Koneksi.gagal();
-    }
-    yield* live;
-  }
+    Future<T> Function() first,
+    Stream<T> live, {
+    Duration batasDiam = const Duration(seconds: 8),
+  }) =>
+      aliranAwal(
+        baca: first,
+        live: live,
+        batasDiam: batasDiam,
+        ketikaBacaGagal: (e) {
+          // Baca awal gagal = server tak terjangkau; beri tahu lapisan UI.
+          Koneksi.gagal();
+          if (kDebugMode) debugPrint('baca awal gagal: $e');
+        },
+      );
 
   // =====================================================================
   // AUTH
@@ -535,13 +541,18 @@ class FirebaseService {
   // =====================================================================
 
   Stream<List<ParentLink>> linksForParent(String parentUid) {
-    if (!_ready) return Stream.value(const []);
-    return db
+    if (!_ready || parentUid.isEmpty) return Stream.value(const []);
+    final q = db
         .collection('parent_links')
-        .where('parentUid', isEqualTo: parentUid)
-        .snapshots().tapKoneksi()
-        .map((s) =>
-            s.docs.map((d) => ParentLink.fromDoc(d.id, d.data())).toList());
+        .where('parentUid', isEqualTo: parentUid);
+    List<ParentLink> petakan(QuerySnapshot<Map<String, dynamic>> s) =>
+        s.docs.map((d) => ParentLink.fromDoc(d.id, d.data())).toList();
+    // Wajib lewat baca awal: kalau hanya mengandalkan listener, kartu anak di
+    // beranda wali bisa diam di skeleton selamanya (lihat _firstThenLive).
+    return aliranUlang(() => _firstThenLive(
+          () async => petakan(await q.get()),
+          q.snapshots().tapKoneksi().map(petakan),
+        ));
   }
 
   Stream<List<ParentLink>> linksStream({String? waliKelasUid}) {
@@ -551,13 +562,14 @@ class FirebaseService {
         : db
             .collection('parent_links')
             .where('waliKelasUid', isEqualTo: waliKelasUid);
-    return q.snapshots().tapKoneksi().map((s) {
-      final list = s.docs
-          .map((d) => ParentLink.fromDoc(d.id, d.data()))
-          .toList()
-        ..sort((a, b) => a.studentName.compareTo(b.studentName));
-      return list;
-    });
+    List<ParentLink> petakan(QuerySnapshot<Map<String, dynamic>> s) => s.docs
+        .map((d) => ParentLink.fromDoc(d.id, d.data()))
+        .toList()
+      ..sort((a, b) => a.studentName.compareTo(b.studentName));
+    return aliranUlang(() => _firstThenLive(
+          () async => petakan(await q.get()),
+          q.snapshots().tapKoneksi().map(petakan),
+        ));
   }
 
   /// Wali murid mengajukan tautan anak (PRD F13).
