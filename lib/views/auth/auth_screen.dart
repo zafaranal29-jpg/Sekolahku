@@ -243,6 +243,13 @@ class _AuthScreenState extends State<AuthScreen> {
       toast(context, salah);
       return;
     }
+    // Dicatat dulu di antrean admin: akun sekolah umumnya tidak punya kotak
+    // masuk nyata, jadi email reset bisa tidak pernah sampai.
+    try {
+      await FirebaseService.i.mintaResetSandi(target);
+    } catch (_) {
+      // Antrean best-effort; tautan email tetap dicoba di bawah.
+    }
     try {
       await FirebaseService.i.sendResetEmail(target);
       if (!mounted) return;

@@ -400,6 +400,27 @@ service cloud.firestore {
       allow delete: if iAmAdmin();
     }
 
+    // ---------------- reset kata sandi ----------------
+    // Satu-satunya koleksi yang boleh ditulis TANPA login, karena permintaan
+    // datang dari layar Masuk yang belum punya sesi. Bentuknya dikunci keras
+    // (hanya email, waktu, status) dan isinya cuma dibaca admin, supaya tidak
+    // bisa dipakai menyimpan data lain.
+    match /reset_requests/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['email', 'createdAt', 'status'])
+        && request.resource.data.email is string
+        && request.resource.data.email.size() >= 6
+        && request.resource.data.email.size() <= 120
+        && request.resource.data.email.matches('[^@]+@[^@]+')
+        && request.resource.data.createdAt is string
+        && request.resource.data.createdAt.size() <= 40
+        && request.resource.data.status == 'Menunggu';
+      allow read: if iAmAdmin();
+      allow update: if iAmAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'handledBy', 'at']);
+      allow delete: if iAmAdmin();
+    }
+
     // ---------------- audit log ----------------
     match /approval_logs/{id} {
       allow read: if iAmActive() && (iAmAdmin() || iAmWaliKelas());

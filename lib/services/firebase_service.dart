@@ -423,6 +423,44 @@ class FirebaseService {
   Future<void> sendResetEmail(String email) =>
       auth.sendPasswordResetEmail(email: email.trim());
 
+  /// Catat permintaan reset di antrean admin. Dipanggil dari layar Masuk yang
+  /// belum punya sesi — rules mengizinkan tulis tanpa login untuk koleksi ini.
+  Future<void> mintaResetSandi(String email) async {
+    await db.collection('reset_requests').doc().set({
+      'email': email.trim(),
+      'status': 'Menunggu',
+      'createdAt': DateTime.now().toIso8601String(),
+    });
+  }
+
+  /// Antrean permintaan reset untuk panel admin.
+  Stream<List<({String id, String email, DateTime at, String status})>>
+      resetRequestsStream() {
+    if (!_ready) return Stream.value(const []);
+    return db.collection('reset_requests').snapshots().tapKoneksi().map((s) {
+      final list = s.docs.map((d) {
+        final m = d.data();
+        return (
+          id: d.id,
+          email: (m['email'] as String?) ?? '',
+          at: parseTs(m['createdAt']) ?? DateTime.now(),
+          status: (m['status'] as String?) ?? 'Menunggu',
+        );
+      }).toList()
+        ..sort((a, b) => b.at.compareTo(a.at));
+      return list;
+    });
+  }
+
+  /// Admin menandai permintaan sudah ditangani.
+  Future<void> selesaikanReset(String id) async {
+    await db.collection('reset_requests').doc(id).update({
+      'status': 'Selesai',
+      'handledBy': Session.name,
+      'at': DateTime.now().toIso8601String(),
+    });
+  }
+
   /// Admin menetapkan / mencabut jabatan ketua organisasi (PRD F15).
   Future<void> setJabatan({
     required String uid,

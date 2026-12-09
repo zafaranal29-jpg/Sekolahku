@@ -29,6 +29,7 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
         'Tautan',
         if (Session.isAdmin) 'Mading',
         if (Session.isAdmin) 'Booking',
+        if (Session.isAdmin) 'Reset sandi',
       ];
 
   @override
@@ -40,6 +41,7 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
         if (tab == 1) _tautan(c),
         if (tab == 2 && Session.isAdmin) _mading(c),
         if (tab == 3 && Session.isAdmin) _booking(c),
+        if (tab == 4 && Session.isAdmin) _reset(c),
       ]);
 
   /// Header navy gradien — pola kartu hero yang sama dengan layar Layanan.
@@ -431,4 +433,87 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
       ),
     );
   }
+
+  // ---------------- Reset kata sandi ----------------
+  Widget _reset(BuildContext c) => StreamBuilder<
+          List<({String id, String email, DateTime at, String status})>>(
+        stream: FirebaseService.i.resetRequestsStream(),
+        builder: (c, snap) {
+          if (snap.hasError) {
+            return GalatMuatan.dari(snap.error);
+          }
+          if (!snap.hasData) {
+            return const TundaGalat(
+                child: Shimmer(child: SkeletonList(count: 3)));
+          }
+          final list = snap.data ?? const [];
+          if (list.isEmpty) {
+            return const EmptyState(
+                '\u{1F511}', 'Belum ada permintaan reset kata sandi');
+          }
+          return Column(children: [
+            for (final r in list)
+              Card2(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        const IconTile(Icons.lock_reset_rounded,
+                            size: 46, bg: kSoft, fg: kPrimary),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(r.email,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13.5)),
+                                const SizedBox(height: 2),
+                                Text('${_waktu(r.at)} \u00b7 ${r.status}',
+                                    style: const TextStyle(
+                                        color: kMuted, fontSize: 11.5)),
+                              ]),
+                        ),
+                      ]),
+                      if (r.status == 'Menunggu') ...[
+                        const SizedBox(height: 12),
+                        Row(children: [
+                          Expanded(
+                            child: Btn('Kirim tautan reset', () async {
+                              try {
+                                await FirebaseService.i
+                                    .sendResetEmail(r.email);
+                                await FirebaseService.i.selesaikanReset(r.id);
+                                if (c.mounted) {
+                                  toast(c,
+                                      'Tautan reset dikirim ke ${r.email}');
+                                }
+                              } catch (e) {
+                                if (c.mounted) {
+                                  toast(c, 'Gagal mengirim tautan. Coba lagi.');
+                                }
+                              }
+                            }, icon: Icons.outgoing_mail),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Btn('Tandai selesai', () async {
+                              await FirebaseService.i.selesaikanReset(r.id);
+                              if (c.mounted) toast(c, 'Ditandai selesai');
+                            }, outlined: true, icon: Icons.check_rounded),
+                          ),
+                        ]),
+                      ],
+                    ]),
+              ),
+          ]);
+        },
+      );
+
+  String _waktu(DateTime t) =>
+      '${t.day.toString().padLeft(2, '0')}/'
+      '${t.month.toString().padLeft(2, '0')} '
+      '${t.hour.toString().padLeft(2, '0')}:'
+      '${t.minute.toString().padLeft(2, '0')}';
 }
