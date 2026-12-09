@@ -39,11 +39,22 @@ service cloud.firestore {
     function linkPath(nis) {
       return /databases/$(database)/documents/parent_links/$(nis);
     }
+    // Format baru menyimpan satu dokumen per wali: `<nis>__<parentUid>`.
+    // Uid pemanggil sudah diketahui, jadi dokumennya bisa dibaca langsung
+    // tanpa query. Dokumen lama (`<nis>` saja) tetap didukung.
+    function linkBaru(nis) {
+      return /databases/$(database)/documents/parent_links/$(nis + '__' + request.auth.uid);
+    }
     function linkApproved(nis) {
       return signedIn()
-        && exists(linkPath(nis))
-        && get(linkPath(nis)).data.get('parentUid', '') == request.auth.uid
-        && get(linkPath(nis)).data.get('status', '') == 'Disetujui';
+        && (
+          (exists(linkBaru(nis))
+            && get(linkBaru(nis)).data.get('parentUid', '') == request.auth.uid
+            && get(linkBaru(nis)).data.get('status', '') == 'Disetujui')
+          || (exists(linkPath(nis))
+            && get(linkPath(nis)).data.get('parentUid', '') == request.auth.uid
+            && get(linkPath(nis)).data.get('status', '') == 'Disetujui')
+        );
     }
 
     // Kelas yang diajar (diatur admin di layar Manajemen > Pengguna).
@@ -62,14 +73,24 @@ service cloud.firestore {
         || (request.auth.uid == uid
             && request.resource.data.get('role', '') == 'wali'
             && request.resource.data.get('active', true) == false)
+        // Email diambil dari TOKEN auth, bukan dari data kiriman klien. Dulu
+        // klien bebas menulis `email` apa pun, sehingga akun baru bisa
+        // mengaku sebagai admin@sekolahku.id lalu memberi dirinya role admin.
         || (request.auth.uid == uid
+            && request.auth.token.email == 'admin@sekolahku.id'
             && request.resource.data.get('email', '') == 'admin@sekolahku.id'
             && request.resource.data.get('role', '') == 'admin'
             && request.resource.data.get('active', false) == true)
       );
 
       allow read: if signedIn() && (
-        request.auth.uid == uid || iAmAdmin() || iAmGuru()
+        request.auth.uid == uid
+        || iAmAdmin()
+        // Guru hanya butuh dokumen siswa di kelas yang dia ajar. Sebelumnya
+        // guru bisa membaca SELURUH koleksi users (email + no. HP semua wali).
+        || (iAmGuru()
+            && resource.data.get('role', '') == 'siswa'
+            && resource.data.get('kelas', '') in myKelasAjar())
       );
 
       allow update: if signedIn() && (
@@ -127,18 +148,35 @@ service cloud.firestore {
           && request.resource.data.get('parentUid', '') == request.auth.uid
           && request.resource.data.get('status', '') == 'Menunggu';
       }
+      // `waliKelasUid` harus sama dengan wali kelas yang tercatat di dokumen
+      // kelas. Tanpa ini pemohon bisa mengisi uid-nya sendiri (atau uid
+      // sembarang) lalu menyetujui tautannya sendiri.
+      function waliKelasSah() {
+        return exists(/databases/$(database)/documents/classes/$(request.resource.data.get('kelas', '')))
+          && get(/databases/$(database)/documents/classes/$(request.resource.data.get('kelas', '')))
+               .data.get('waliKelasUid', '') == request.resource.data.get('waliKelasUid', '');
+      }
+      // Wali baru mendaftar belum aktif, jadi `iAmWali()` belum true — cukup
+      // pemilik uid sendiri + status "Menunggu" (tidak bisa langsung
+      // mengaku "Disetujui").
       allow create: if signedIn() && (
-        iAmAdmin() || pengajuanSendiri()
-        || (iAmWali() && request.resource.data.get('parentUid', '') == request.auth.uid)
+        iAmAdmin() || (pengajuanSendiri() && waliKelasSah())
       );
       allow read: if iAmActive() && (
         iAmAdmin()
         || resource.data.get('waliKelasUid', '') == request.auth.uid
         || resource.data.get('parentUid', '') == request.auth.uid
       );
+      // Hanya wali kelas dari kelas si anak (atau admin) yang boleh
+      // menyetujui/menolak, dan identitas tautan tidak boleh diubah.
       allow update: if iAmActive() && (
         iAmAdmin()
-        || resource.data.get('waliKelasUid', '') == request.auth.uid
+        || (iAmWaliKelas()
+            && resource.data.get('waliKelasUid', '') == request.auth.uid
+            && resource.data.get('kelas', '') == myWaliKelas()
+            && request.resource.data.get('status', '') in ['Disetujui', 'Ditolak']
+            && !request.resource.data.diff(resource.data).affectedKeys()
+                  .hasAny(['parentUid', 'waliKelasUid', 'nis', 'studentId', 'kelas']))
       );
       allow delete: if iAmAdmin();
     }
