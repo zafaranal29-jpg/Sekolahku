@@ -4,6 +4,12 @@ Hanya mencetak status HTTP dan hasil PASS/FAIL — token, password, dan isi
 kredensial tidak pernah dicetak. Data uji selalu dihapus lagi oleh admin.
 """
 import base64, json, re, time, urllib.parse, urllib.request, urllib.error
+import os
+
+# Sandi tidak disimpan di repo (publik): ekspor SEKOLAHKU_PASS sebelum menjalankan.
+SANDI_ADMIN = os.environ.get("SEKOLAHKU_PASS")
+if not SANDI_ADMIN:
+    raise SystemExit("Setel dulu: export SEKOLAHKU_PASS=<sandi admin>")
 
 AKAR = r"C:\flutter\sekolahku_revisi"
 KUNCI = re.search(r"apiKey:\s*'([^']+)'",
@@ -67,7 +73,7 @@ def arr(*vals):
     return {"arrayValue": {"values": [{"stringValue": v} for v in vals]}}
 
 
-admin, admin_uid = masuk("admin@sekolahku.id", "AdminSekolahku2026")
+admin, admin_uid = masuk("admin@sekolahku.id", SANDI_ADMIN)
 siswa, siswa_uid = masuk("siswa@sekolahku.id")
 guru, guru_uid = masuk("guru@sekolahku.id")
 print("akun: admin & siswa & guru siap\n")
