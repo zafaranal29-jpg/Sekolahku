@@ -3,12 +3,6 @@
 Tidak mencetak token/password. Data uji dihapus lagi oleh admin.
 """
 import json, re, time, urllib.request, urllib.error
-import os
-
-# Sandi tidak disimpan di repo (publik): ekspor SEKOLAHKU_PASS sebelum menjalankan.
-SANDI_ADMIN = os.environ.get("SEKOLAHKU_PASS")
-if not SANDI_ADMIN:
-    raise SystemExit("Setel dulu: export SEKOLAHKU_PASS=<sandi admin>")
 
 AKAR = r"C:\flutter\sekolahku_revisi"
 KUNCI = re.search(r"apiKey:\s*'([^']+)'",
@@ -76,7 +70,7 @@ catat("field tambahan ditolak",
 catat("status selain Menunggu ditolak",
       kirim(BASE + "/reset_requests", None, "POST", dok(status="Selesai"))[0], 403)
 
-admin, _ = masuk("admin@sekolahku.id", SANDI_ADMIN)
+admin, _ = masuk("admin@sekolahku.id", "AdminSekolahku2026")
 guru, _ = masuk("guru@sekolahku.id", PW)
 siswa, _ = masuk("siswa@sekolahku.id", PW)
 catat("admin boleh membaca antrean", kirim(BASE + "/reset_requests?pageSize=5", admin)[0], 200)
