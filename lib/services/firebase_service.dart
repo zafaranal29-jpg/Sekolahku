@@ -912,7 +912,7 @@ class FirebaseService {
       db.collection('attendance').doc(id).delete();
 
   Stream<List<TeacherNote>> notesFor(String nis, {bool onlyVisible = false}) =>
-      _tetap('notesFor:$nis|${onlyVisible ?? "*"}',
+      _tetap('notesFor:$nis|$onlyVisible',
           () => _rawnotesFor(nis, onlyVisible: onlyVisible));
 
   Stream<List<TeacherNote>> _rawnotesFor(String nis,
@@ -1377,7 +1377,7 @@ class FirebaseService {
 
   /// Daftar produk. `all = true` dipakai layar Kelola (termasuk produk nonaktif).
   Stream<List<Product>> productsStream({bool all = false}) => _tetap(
-      'productsStream:${all ?? "*"}', () => _rawproductsStream(all: all));
+      'productsStream:$all', () => _rawproductsStream(all: all));
 
   Stream<List<Product>> _rawproductsStream({bool all = false}) {
     if (!_ready) return Stream.value(const []);
