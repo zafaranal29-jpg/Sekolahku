@@ -320,19 +320,81 @@ service cloud.firestore {
     }
 
     match /orders/{id} {
+      // Pesanan dibuat pembeli sendiri dengan total hasil hitung klien, jadi rules
+      // menahan manipulasi paling merugikan: status awal wajib "Menunggu Verifikasi"
+      // (tidak bisa mengaku lunas), total bilangan bulat positif dalam batas wajar,
+      // pembeli harus si pembuat dokumen, dan QRIS wajib menyertakan bukti.
+      function pesananSah() {
+        return request.resource.data.buyerUid == request.auth.uid
+          && request.resource.data.status == 'Menunggu Verifikasi'
+          && request.resource.data.method in ['QRIS', 'Tunai']
+          && request.resource.data.total is int
+          && request.resource.data.total > 0
+          && request.resource.data.total <= 2000000
+          && request.resource.data.items is list
+          && request.resource.data.items.size() > 0
+          && request.resource.data.items.size() <= 20
+          && request.resource.data.get('buyerName', '') is string
+          && request.resource.data.get('buyerName', '').size() <= 80
+          && request.resource.data.createdAt is string
+          && request.resource.data.keys().hasOnly([
+               'buyerUid', 'buyerName', 'items', 'total', 'method',
+               'proofUrl', 'status', 'note', 'createdAt'
+             ])
+          && (
+               request.resource.data.method == 'Tunai'
+               || (request.resource.data.get('proofUrl', '') is string
+                   && request.resource.data.get('proofUrl', '').size() > 10)
+             );
+      }
       allow read: if iAmActive() && (
         iAmAdmin() || iAmKoperasi()
         || resource.data.get('buyerUid', '') == request.auth.uid
       );
-      allow create: if iAmActive();
+      allow create: if iAmActive() && pesananSah();
       allow update: if iAmActive() && (iAmAdmin() || iAmKoperasi());
       allow delete: if iAmAdmin();
     }
 
     // ---------------- notifications ----------------
     match /notifications/{id} {
+      // Pengirim tidak boleh mengaku orang lain (fromUid), judul/isi dibatasi,
+      // dan siaran ke siswa/wali/kelas hanya dari admin, guru, atau pengurus.
+      // Notifikasi bertarget (toUid) dan siaran ke petugas (admin/koperasi)
+      // tetap bebas supaya pengaduan, booking, dan pesanan bisa berjalan.
+      function sasaranSah() {
+        return 'toUid' in request.resource.data
+          || request.resource.data.get('toRole', '') in ['admin', 'koperasi']
+          || iAmAdmin() || iAmGuru() || iAmKetua();
+      }
+      function notifSah() {
+        return request.resource.data.fromUid == request.auth.uid
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 120
+          && request.resource.data.get('sub', '') is string
+          && request.resource.data.get('sub', '').size() <= 300
+          && request.resource.data.type in [
+               'umum', 'mading', 'nilai', 'absen', 'catatan', 'akun',
+               'tautan', 'order', 'booking', 'lf', 'aspirasi',
+               'pengaduan', 'pelajaran'
+             ]
+          && request.resource.data.readBy is list
+          && request.resource.data.readBy.size() == 0
+          && request.resource.data.createdAt is string
+          && request.resource.data.keys().hasOnly([
+               'title', 'sub', 'emoji', 'type', 'toUid', 'toRole',
+               'toKelas', 'readBy', 'createdAt', 'fromUid'
+             ])
+          && (
+               !('toRole' in request.resource.data)
+               || request.resource.data.toRole in
+                  ['admin', 'guru', 'siswa', 'wali', 'koperasi']
+             )
+          && sasaranSah();
+      }
       allow read: if iAmActive();
-      allow create: if iAmActive();
+      allow create: if iAmActive() && notifSah();
       allow update: if iAmActive()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy']);
       allow delete: if iAmAdmin();

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 import 'package:sekolahku/widgets/skeleton.dart';
 
 import 'package:flutter/material.dart' hide Page;
@@ -802,55 +801,6 @@ class Timeline extends StatelessWidget {
                 ])),
           ])
       ]);
-}
-
-/// QR dummy untuk mockup (ganti dengan package qr_flutter di produksi).
-class QrBox extends StatelessWidget {
-  final int seed;
-  const QrBox(this.seed, {super.key});
-  @override
-  Widget build(BuildContext c) =>
-      CustomPaint(size: const Size(200, 200), painter: _QrPainter(seed));
-}
-
-class _QrPainter extends CustomPainter {
-  final int seed;
-  _QrPainter(this.seed);
-  @override
-  void paint(Canvas canvas, Size s) {
-    const n = 21;
-    final cell = s.width / n;
-    final dark = Paint()..color = kInk;
-    final white = Paint()..color = Colors.white;
-    final rnd = Random(seed);
-    bool finder(int r, int col) =>
-        (r < 7 && col < 7) ||
-        (r < 7 && col >= n - 7) ||
-        (r >= n - 7 && col < 7);
-    for (var r = 0; r < n; r++) {
-      for (var col = 0; col < n; col++) {
-        if (!finder(r, col) && rnd.nextBool()) {
-          canvas.drawRect(
-              Rect.fromLTWH(col * cell, r * cell, cell, cell), dark);
-        }
-      }
-    }
-    for (final o in [
-      const Offset(0, 0),
-      Offset((n - 7) * cell, 0),
-      Offset(0, (n - 7) * cell)
-    ]) {
-      canvas.drawRect(Rect.fromLTWH(o.dx, o.dy, 7 * cell, 7 * cell), dark);
-      canvas.drawRect(
-          Rect.fromLTWH(o.dx + cell, o.dy + cell, 5 * cell, 5 * cell), white);
-      canvas.drawRect(
-          Rect.fromLTWH(o.dx + 2 * cell, o.dy + 2 * cell, 3 * cell, 3 * cell),
-          dark);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_) => false;
 }
 
 /// Baris kartu: emoji + judul + subjudul + trailing (dipakai banyak layar).

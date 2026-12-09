@@ -1477,6 +1477,7 @@ class FirebaseService {
         if (toUid != null && toUid.isNotEmpty) 'toUid': toUid,
         if (toRole != null) 'toRole': toRole,
         if (toKelas != null) 'toKelas': toKelas,
+        'fromUid': uid,
         'readBy': <String>[],
         'createdAt': DateTime.now().toIso8601String(),
       });
@@ -1557,109 +1558,6 @@ class FirebaseService {
       if (kDebugMode) debugPrint('upload gagal: $e');
       return null;
     }
-  }
-
-  // =====================================================================
-  // SEED DATA DEMO
-  // =====================================================================
-
-  Future<void> seedDemo() async {
-    final now = DateTime.now();
-    const kelas = ['VII A', 'VIII B', 'IX C'];
-    const siswa = [
-      ('2026001', 'Aisyah Putri', 'VII A'),
-      ('2026002', 'Bima Pratama', 'VII A'),
-      ('2026003', 'Citra Dewi', 'VII A'),
-      ('2026004', 'Dimas Saputra', 'VIII B'),
-      ('2026005', 'Eka Lestari', 'VIII B'),
-      ('2026006', 'Fajar Nugroho', 'IX C'),
-    ];
-    const fasilitas = [
-      ('lapangan', 'Lapangan Basket', '🏀', 'Area belakang'),
-      ('aula', 'Aula Serbaguna', '🏛️', 'Lantai 1'),
-      ('lab-ipa', 'Laboratorium IPA', '🔬', 'Lantai 2'),
-      ('perpustakaan', 'Perpustakaan', '📚', 'Lantai 1'),
-    ];
-    const produk = [
-      ('Nasi Goreng', 12000, 20, 'Makanan', '🍚'),
-      ('Roti Isi', 6000, 30, 'Makanan', '🥪'),
-      ('Air Mineral', 4000, 40, 'Minuman', '💧'),
-      ('Buku Tulis', 5000, 25, 'Alat tulis', '📓'),
-    ];
-
-    final batch = db.batch();
-    for (final k in kelas) {
-      batch.set(
-          db.collection('classes').doc(k),
-          {
-            'nama': k,
-            'waliKelasUid': '',
-            'waliKelasName': '',
-            'tahunAjaran': _tahunAjaran,
-          },
-          SetOptions(merge: true));
-    }
-    for (final s in siswa) {
-      batch.set(
-          db.collection('students').doc(s.$1),
-          {
-            'name': s.$2,
-            'kelas': s.$3,
-            'tahunAjaran': _tahunAjaran,
-          },
-          SetOptions(merge: true));
-    }
-    for (final f in fasilitas) {
-      batch.set(
-          db.collection('facilities').doc(f.$1),
-          {
-            'name': f.$2,
-            'emoji': f.$3,
-            'location': f.$4,
-            'active': true,
-          },
-          SetOptions(merge: true));
-    }
-    for (final p in produk) {
-      batch.set(db.collection('products').doc(), {
-        'name': p.$1,
-        'price': p.$2,
-        'stock': p.$3,
-        'cat': p.$4,
-        'emoji': p.$5,
-        'active': true,
-      });
-    }
-    batch.set(
-        db.collection('agendas').doc(),
-        AgendaEvent(
-          id: '',
-          title: 'Rapat wali murid',
-          desc: 'Pembagian rapor tengah semester di aula.',
-          emoji: '📢',
-          date: now.add(const Duration(days: 3)),
-          jenis: 'Event Sekolah',
-          ownerUid: uid,
-          ownerName: Session.name,
-        ).toMap());
-    batch.set(
-        db.collection('madings').doc(),
-        Mading(
-          id: '',
-          title: 'Selamat datang di SekolahKu',
-          body:
-              'Aplikasi resmi sekolah: mading, kalender, nilai, absen, koperasi, dan layanan sekolah dalam satu tempat.',
-          cat: 'Pengumuman',
-          emoji: '🏫',
-          targetType: 'Semua',
-          status: 'Terbit',
-          by: Session.name,
-          ownerUid: uid,
-          pinned: true,
-          createdAt: now,
-          publishedAt: now,
-        ).toMap());
-    await batch.commit();
   }
 
   // =====================================================================

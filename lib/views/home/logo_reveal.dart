@@ -121,7 +121,6 @@ class _LogoRevealState extends State<LogoReveal> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
     return AnimatedBuilder(
       animation: Listenable.merge([_in, _out]),
       builder: (c, _) {

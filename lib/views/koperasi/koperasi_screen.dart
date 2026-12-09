@@ -758,7 +758,34 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                         height: 200,
                         width: double.infinity,
                         fit: BoxFit.contain,
-                        errorBuilder: (c, e, s) => const QrBox(7),
+                        errorBuilder: (c, e, s) => Container(
+                          height: 200,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: kLine.withValues(alpha: .18),
+                            borderRadius: BorderRadius.circular(kRField),
+                            border: Border.all(color: kLine),
+                          ),
+                          child: const Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.qr_code_2_rounded,
+                                    size: 40, color: kMuted),
+                                SizedBox(height: 8),
+                                Text(
+                                  'Gambar QRIS gagal dimuat.\n'
+                                  'Bayar tunai ke koperasi atau minta '
+                                  'poster QRIS terbaru ke petugas.',
+                                  textAlign: TextAlign.center,
+                                  style:
+                                      TextStyle(color: kMuted, fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),
