@@ -190,6 +190,9 @@ class _AuthScreenState extends State<AuthScreen> {
       return 'Password terlalu lemah (minimal 6 karakter).';
     }
     if (m.contains('invalid-email')) return 'Format email tidak valid.';
+    if (m.contains('too-many-requests')) {
+      return 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.';
+    }
     if (m.contains('network-request-failed')) {
       return 'Gagal terhubung. Periksa koneksi internet.';
     }
@@ -201,7 +204,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _lupaSandi() async {
     final ctrl = TextEditingController(text: email.text.trim());
-    await showDialog<void>(
+    final kirim = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: kSurface,
@@ -211,13 +214,15 @@ class _AuthScreenState extends State<AuthScreen> {
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           const Text(
-            'Reset kata sandi dilakukan oleh admin sekolah atau wali kelas Anda. '
-            'Sampaikan email akun yang terdaftar.',
+            'Masukkan email akun sekolah Anda. Tautan untuk membuat kata sandi '
+            'baru dikirim ke email itu. Kalau kotak masuk email sekolah tidak '
+            'aktif, minta admin sekolah atau wali kelas mengganti kata sandi.',
             style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.5),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: ctrl,
+            keyboardType: TextInputType.emailAddress,
             decoration: const InputDecoration(hintText: 'Email akun'),
           ),
         ]),
@@ -226,17 +231,29 @@ class _AuthScreenState extends State<AuthScreen> {
               onPressed: () => Navigator.pop(d),
               child: const Text('Tutup', style: TextStyle(color: kMuted))),
           FilledButton(
-              onPressed: () {
-                Navigator.pop(d);
-                toast(
-                    context,
-                    'Permintaan reset dikirim ke admin untuk '
-                    '${ctrl.text.trim().isEmpty ? 'akun Anda' : ctrl.text.trim()}');
-              },
+              onPressed: () => Navigator.pop(d, true),
               child: const Text('Kirim')),
         ],
       ),
     );
+    if (kirim != true || !mounted) return;
+    final target = ctrl.text.trim();
+    final salah = salahEmail(target);
+    if (salah != null) {
+      toast(context, salah);
+      return;
+    }
+    try {
+      await FirebaseService.i.sendResetEmail(target);
+      if (!mounted) return;
+      toast(
+          context,
+          'Kalau $target terdaftar, tautan reset sudah dikirim. '
+          'Cek kotak masuk dan folder spam.');
+    } catch (e) {
+      if (!mounted) return;
+      toast(context, _friendly(e));
+    }
   }
 
   @override
