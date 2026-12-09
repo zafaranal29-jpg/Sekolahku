@@ -59,20 +59,10 @@ Data sekolah sudah terisi: tahun ajaran **2025/2026**, 9 kelas (XA–XIIC), 50 s
 12 guru (9 di antaranya wali kelas), 38 akun wali murid, 450 nilai, 300 absen,
 16 produk koperasi (dengan foto), 4 mading, 6 agenda, dan 9 fasilitas.
 
-Password semua akun: `Sekolahku2026` — kecuali admin `AdminSekolahku2026`.
+Akun demo (email dan sandi tiap role) **tidak ditulis di README** dan tidak
+ada di repo ini — daftar lengkapnya ada di `docs/AKUN SEKOLAHKU.md` di mesin
+pengembang (file itu masuk `.gitignore`).
 
-| Role | Email | Keterangan |
-|---|---|---|
-| Admin | `admin@sekolahku.id` | akses penuh |
-| Guru + wali kelas XA | `guru@sekolahku.id` | Rina Kartika, guru Matematika |
-| Guru mapel (non-walas) | `lestari.handayani@sekolahku.id` | Bahasa Indonesia |
-| Siswa (NIS 2526001, XA) | `siswa@sekolahku.id` | Nadia Putri Ramadhani |
-| Siswa ketua OSIS (XIIA) | `aditya.nugraha@sekolahku.id` | punya jabatan, boleh posting mading |
-| Wali murid (anak 2526001) | `wali@sekolahku.id` | Ibu Mega Ramadhani |
-| Wali menunggu ACC | `bapak.yusuf.wicaksono@sekolahku.id` | baru aktif setelah disetujui wali kelas |
-| Koperasi | `koperasi@sekolahku.id` | Ratna Puspita |
-
-Daftar lengkap 101 akun (guru, siswa, wali): `docs/AKUN SEKOLAHKU.md` (lokal, tidak di-commit).
 
 Akun admin dibuat otomatis saat aplikasi pertama dijalankan (`bootstrapAdmin`).
 Akun role lain dibuat admin lewat **Menu → Manajemen pengguna → +**.
