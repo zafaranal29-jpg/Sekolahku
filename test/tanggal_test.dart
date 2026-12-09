@@ -15,7 +15,12 @@ void main() {
   });
 
   test('fmtRelative menyebut "Kemarin" lengkap dengan jam', () {
-    final kemarin = DateTime.now().subtract(const Duration(hours: 30));
+    // Kemarin dengan jam yang sama, mundur semenit: selisih selalu lewat 24 jam
+    // dan selalu beda satu hari kalender, jadi tidak bergantung jam dijalankan.
+    final now = DateTime.now();
+    final kemarin =
+        DateTime(now.year, now.month, now.day - 1, now.hour, now.minute)
+            .subtract(const Duration(minutes: 1));
     final teks = fmtRelative(kemarin);
     expect(teks.startsWith('Kemarin · '), isTrue, reason: teks);
     expect(teks, contains(fmtTime(kemarin)));

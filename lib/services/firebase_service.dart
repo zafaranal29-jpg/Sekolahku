@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart' hide Order;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import 'package:sekolahku/core/koneksi.dart';
 import 'package:sekolahku/core/aliran_awal.dart';
@@ -459,6 +461,34 @@ class FirebaseService {
       'handledBy': Session.name,
       'at': DateTime.now().toIso8601String(),
     });
+  }
+
+  /// Admin mengganti kata sandi akun lain. Firebase melarang klien mengganti
+  /// sandi user lain, jadi jalurnya lewat endpoint server `api/ganti-sandi.js`
+  /// (Admin SDK). Tanpa `FIREBASE_SERVICE_ACCOUNT` di Vercel, endpoint 503.
+  Future<void> adminGantiSandi({
+    required String email,
+    required String password,
+  }) async {
+    if (!kIsWeb) {
+      throw Exception('Fitur ini hanya tersedia di aplikasi web.');
+    }
+    final token = await auth.currentUser?.getIdToken();
+    if (token == null) throw Exception('Sesi admin tidak ditemukan.');
+    final r = await http.post(
+      Uri.parse('${Uri.base.origin}/api/ganti-sandi'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'email': email, 'password': password}),
+    );
+    if (r.statusCode == 200) return;
+    var pesan = 'Gagal mengganti kata sandi.';
+    try {
+      pesan = (jsonDecode(r.body)['error'] as String?) ?? pesan;
+    } catch (_) {}
+    throw Exception(pesan);
   }
 
   /// Admin menetapkan / mencabut jabatan ketua organisasi (PRD F15).

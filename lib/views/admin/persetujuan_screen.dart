@@ -480,21 +480,9 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
                         const SizedBox(height: 12),
                         Row(children: [
                           Expanded(
-                            child: Btn('Kirim tautan reset', () async {
-                              try {
-                                await FirebaseService.i
-                                    .sendResetEmail(r.email);
-                                await FirebaseService.i.selesaikanReset(r.id);
-                                if (c.mounted) {
-                                  toast(c,
-                                      'Tautan reset dikirim ke ${r.email}');
-                                }
-                              } catch (e) {
-                                if (c.mounted) {
-                                  toast(c, 'Gagal mengirim tautan. Coba lagi.');
-                                }
-                              }
-                            }, icon: Icons.outgoing_mail),
+                            child: Btn('Ganti sandi',
+                                () => _gantiSandi(c, r.id, r.email),
+                                icon: Icons.password_rounded),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -510,6 +498,69 @@ class _PersetujuanScreenState extends State<PersetujuanScreen> {
           ]);
         },
       );
+
+  /// Admin mengganti kata sandi user lewat endpoint server (Admin SDK).
+  Future<void> _gantiSandi(BuildContext c, String id, String email) async {
+    final a = TextEditingController();
+    final b = TextEditingController();
+    final sandi = await showDialog<String>(
+      context: c,
+      builder: (d) => AlertDialog(
+        backgroundColor: kSurface,
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(kRCard)),
+        title: const Text('Ganti kata sandi',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Akun: $email',
+                  style: const TextStyle(color: kMuted, fontSize: 12.5)),
+              const SizedBox(height: 12),
+              TextField(
+                  controller: a,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                      hintText: 'Kata sandi baru (minimal 6)')),
+              const SizedBox(height: 10),
+              TextField(
+                  controller: b,
+                  obscureText: true,
+                  decoration:
+                      const InputDecoration(hintText: 'Ulangi kata sandi')),
+            ]),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(d),
+              child: const Text('Batal', style: TextStyle(color: kMuted))),
+          FilledButton(
+              onPressed: () {
+                if (a.text.trim().length < 6) {
+                  toast(d, 'Kata sandi minimal 6 karakter');
+                  return;
+                }
+                if (a.text != b.text) {
+                  toast(d, 'Kata sandi dan ulangannya tidak sama');
+                  return;
+                }
+                Navigator.pop(d, a.text.trim());
+              },
+              child: const Text('Simpan')),
+        ],
+      ),
+    );
+    if (sandi == null || !c.mounted) return;
+    try {
+      await FirebaseService.i.adminGantiSandi(email: email, password: sandi);
+      await FirebaseService.i.selesaikanReset(id);
+      if (c.mounted) toast(c, 'Kata sandi $email sudah diganti');
+    } catch (e) {
+      if (c.mounted) {
+        toast(c, e.toString().replaceFirst('Exception: ', ''));
+      }
+    }
+  }
 
   String _waktu(DateTime t) =>
       '${t.day.toString().padLeft(2, '0')}/'
