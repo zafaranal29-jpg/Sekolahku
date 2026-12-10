@@ -369,27 +369,30 @@ class RekapMapel {
   int get persen => total == 0 ? 0 : (hadir * 100 / total).round();
 }
 
-/// Kelompokkan absensi per mata pelajaran: persentase kehadiran + daftar
-/// pertemuan yang tidak dihadiri. Satu pertemuan hanya dihitung sekali
+/// Kelompokkan absensi per (mata pelajaran, kelas): persentase kehadiran +
+/// daftar pertemuan yang tidak dihadiri. Satu pertemuan hanya dihitung sekali
 /// (catatan terbaru menang), biar persennya tidak bisa lebih dari 100%.
+/// Satu mata pelajaran bisa muncul lebih dari sekali kalau kelasnya beda.
 List<RekapMapel> rekapPerMapel(List<Attendance> list) {
   final peta = <String, List<Attendance>>{};
   for (final a in absenTerbaru(list)) {
-    peta.putIfAbsent(a.mapel, () => <Attendance>[]).add(a);
+    peta.putIfAbsent('${a.mapel}|${a.kelas}', () => <Attendance>[]).add(a);
   }
   final hasil = <RekapMapel>[];
-  peta.forEach((mapel, isi) {
+  peta.forEach((_, isi) {
     final urut = isi..sort((a, b) => a.pertemuan.compareTo(b.pertemuan));
     hasil.add(RekapMapel(
-      mapel: mapel,
+      mapel: urut.first.mapel,
       kelas: urut.first.kelas,
       total: urut.length,
       hadir: urut.where((a) => a.status == 'Hadir').length,
       tidakHadir:
           urut.where((a) => a.status != 'Hadir').map((a) => a.pertemuan).toList(),
     ));
-  })
-    ;
-  hasil.sort((a, b) => a.mapel.compareTo(b.mapel));
+  });
+  hasil.sort((a, b) {
+    final m = a.mapel.compareTo(b.mapel);
+    return m != 0 ? m : a.kelas.compareTo(b.kelas);
+  });
   return hasil;
 }
