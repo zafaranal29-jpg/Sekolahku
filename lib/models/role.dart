@@ -60,14 +60,9 @@ const mapelList = [
   'Akuntansi',
 ];
 
-const jenisNilaiList = [
-  'Tugas',
-  'Ulangan Harian',
-  'UTS',
-  'UAS',
-  'Praktik',
-  'Sikap',
-];
+/// Empat komponen nilai yang dipakai rapor: satu nilai per komponen.
+/// Data lama berjenis 'Ulangan Harian' sudah dipetakan ke 'Tugas'.
+const komponenNilaiList = ['UTS', 'UAS', 'Project', 'Tugas'];
 
 const statusAbsenList = ['Hadir', 'Sakit', 'Izin', 'Alpa'];
 

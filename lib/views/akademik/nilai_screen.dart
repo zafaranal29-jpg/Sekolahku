@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:sekolahku/core/galat.dart';
 import 'package:sekolahku/core/theme.dart';
-import 'package:sekolahku/core/validasi.dart';
 import 'package:sekolahku/models/academic.dart';
 import 'package:sekolahku/models/role.dart';
 import 'package:sekolahku/models/session.dart';
@@ -18,11 +18,10 @@ Widget _layout(bool embedded, String judul, List<Widget> isi) => embedded
     ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: isi)
     : AppPage(judul, isi);
 
-/// Nilai (PRD F9).
+/// Nilai (PRD F9). Empat komponen tetap: UTS, UAS, Project, Tugas.
 ///
 /// - Siswa & wali murid: hanya melihat nilai milik sendiri/anak.
-/// - Guru: input nilai per siswa + rekap; wali kelas melihat rekap kelasnya.
-/// - Admin: rekap semua.
+/// - Guru: tabel input per kelas + rekap per siswa; admin semua kelas.
 class NilaiScreen extends StatefulWidget {
   /// true = tampil sebagai isi tab Akademik (tanpa AppPage/Scaffold/FAB).
   final bool embedded;
@@ -33,9 +32,6 @@ class NilaiScreen extends StatefulWidget {
 }
 
 class _NilaiScreenState extends State<NilaiScreen> {
-  bool inputMode = false;
-  String? kelas;
-
   bool get _isTeacher => Session.isGuru || Session.isAdmin;
 
   /// Wali di dalam tab: tetap pakai [WaliChildScope], tapi kalau anak aktif
@@ -82,41 +78,87 @@ class _NilaiScreenState extends State<NilaiScreen> {
           [_StudentGrades(nis: nis, nama: Session.name)]);
     }
 
-    final isi = <Widget>[
-      Chips(const ['Rekap', 'Input nilai'], inputMode ? 1 : 0,
-          (i) => setState(() => inputMode = i == 1)),
-      const SizedBox(height: 4),
-      if (inputMode)
-        _InputHint(onAdd: () => go(c, const NilaiForm()))
-      else
-        _TeacherRecap(kelas: kelas, onKelas: (v) => setState(() => kelas = v)),
-      // Di tab Akademik tidak ada FAB, jadi jalan pintas input ditaruh di isi.
-      if (widget.embedded && !inputMode)
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Btn('Input nilai siswa', () => go(c, const NilaiForm()),
-              outlined: true, icon: Icons.add_rounded),
-        ),
-    ];
-    if (widget.embedded) {
-      return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch, children: isi);
-    }
-    return AppPage('Nilai', isi,
-        fab: inputMode ? fabAdd(() => go(c, const NilaiForm())) : null);
+    return _layout(widget.embedded, 'Nilai', const [_NilaiGuru()]);
   }
 }
 
-class _InputHint extends StatelessWidget {
-  final VoidCallback onAdd;
-  const _InputHint({required this.onAdd});
+// =====================================================================
+// KARTU REKAP (dipakai siswa, wali, dan guru)
+// =====================================================================
+
+/// Satu kartu rekap nilai: rata-rata + bar + empat komponen ke bawah.
+/// Komponen yang belum diisi guru tampil 0.
+class _NilaiCard extends StatelessWidget {
+  final RekapNilai rekap;
+  final String? judul;
+  final String? sub;
+  final IconData ikon;
+  const _NilaiCard(
+      {required this.rekap,
+      this.judul,
+      this.sub,
+      this.ikon = Icons.menu_book_rounded});
+
   @override
-  Widget build(BuildContext c) => Column(children: [
-        const EmptyState('📊', 'Input nilai siswa',
-            sub:
-                'Pilih siswa, mapel, jenis penilaian, lalu isi angka 0–100. Tidak ada unggahan file.'),
-        Btn('Input nilai sekarang', onAdd),
-      ]);
+  Widget build(BuildContext c) {
+    final rata = rekap.rata;
+    final (bg, fg) = rata >= 85
+        ? (kGreenBg, kGreen)
+        : rata >= 70
+            ? (kSoft, kPrimary)
+            : (kYellowBg, kAmber);
+    return Card2(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          IconTile(ikon, size: 36, bg: kSoft, fg: kPrimary),
+          const SizedBox(width: 10),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(judul ?? rekap.mapel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5)),
+              Text(sub ?? '${rekap.kelas} · mata pelajaran',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: kMuted, fontSize: 10.5)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Pill(rata.toStringAsFixed(1), bg: bg, fg: fg),
+        ]),
+        const SizedBox(height: 10),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(kRPill),
+          child: LinearProgressIndicator(
+            value: (rata / 100).clamp(0.0, 1.0),
+            minHeight: 5,
+            backgroundColor: kField,
+            valueColor: AlwaysStoppedAnimation(fg),
+          ),
+        ),
+        const SizedBox(height: 10),
+        for (final k in komponenNilaiList)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(children: [
+              Expanded(
+                child: Text(k,
+                    style: const TextStyle(color: kMuted, fontSize: 11.5)),
+              ),
+              Text(angkaNilai(rekap.nilaiKomponen(k)),
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12.5,
+                      color: rekap.terisi.contains(k) ? kInk : kMuted)),
+            ]),
+          ),
+      ]),
+    );
+  }
 }
 
 // =====================================================================
@@ -141,19 +183,11 @@ class _StudentGrades extends StatelessWidget {
             return const EmptyState('📊', 'Belum ada nilai',
                 sub: 'Nilai akan muncul setelah guru menginputnya.');
           }
-          final avg = grades.map((g) => g.nilai).reduce((a, b) => a + b) /
-              grades.length;
-          final byMapel = <String, List<Grade>>{};
-          for (final g in grades) {
-            byMapel.putIfAbsent(g.mapel, () => []).add(g);
-          }
-          final mapelNames = byMapel.keys.toList();
-          final mapelAvg = [
-            for (final m in mapelNames)
-              byMapel[m]!.map((g) => g.nilai).reduce((a, b) => a + b) /
-                  byMapel[m]!.length /
-                  100
-          ];
+          final rekap = rekapNilai(grades);
+          final rata =
+              rekap.map((r) => r.rata).reduce((a, b) => a + b) / rekap.length;
+          final mapelNames = [for (final r in rekap) r.mapel.split(' ').first];
+          final mapelAvg = [for (final r in rekap) r.rata / 100];
           return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -167,371 +201,355 @@ class _StudentGrades extends StatelessWidget {
                 Row(children: [
                   statTile(
                       icon: Icons.insights_rounded,
-                      value: avg.toStringAsFixed(1),
+                      value: rata.toStringAsFixed(1),
                       label: 'Rata-rata',
                       bg: kSoft),
                   statTile(
-                      icon: Icons.fact_check_outlined,
-                      value: '${grades.length}',
-                      label: 'Jumlah nilai',
+                      icon: Icons.menu_book_outlined,
+                      value: '${rekap.length}',
+                      label: 'Mapel',
                       bg: kGreenBg,
                       fg: kGreen),
                   statTile(
-                      icon: Icons.menu_book_outlined,
-                      value: '${byMapel.length}',
-                      label: 'Mapel',
+                      icon: Icons.fact_check_outlined,
+                      value: '${grades.length}',
+                      label: 'Nilai terisi',
                       bg: kYellowBg,
                       fg: kAmber),
                 ]),
                 const SizedBox(height: 8),
-                MiniBars('Rata-rata per mapel', mapelAvg,
-                    [for (final m in mapelNames) m.split(' ').first],
+                MiniBars('Rata-rata per mapel', mapelAvg, mapelNames,
                     showValue: true),
                 const SizedBox(height: 8),
-                for (final m in mapelNames) _mapelCard(m, byMapel[m]!),
+                for (final r in rekap)
+                  _NilaiCard(
+                      rekap: r,
+                      sub: '${r.kelas} · ${r.terisi.length} dari '
+                          '${komponenNilaiList.length} komponen terisi'),
               ]);
         },
       );
-
-  Widget _mapelCard(String mapel, List<Grade> list) {
-    final avg = list.map((g) => g.nilai).reduce((a, b) => a + b) / list.length;
-    final (bg, fg) = avg >= 85
-        ? (kGreenBg, kGreen)
-        : avg >= 70
-            ? (kSoft, kPrimary)
-            : (kYellowBg, kAmber);
-    return Card2(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const IconTile(Icons.menu_book_rounded,
-              size: 36, bg: kSoft, fg: kPrimary),
-          const SizedBox(width: 10),
-          Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(mapel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 13.5)),
-              Text('${list.length} penilaian',
-                  style: const TextStyle(color: kMuted, fontSize: 10.5)),
-            ]),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-                color: bg, borderRadius: BorderRadius.circular(kRPill)),
-            child: Text(avg.toStringAsFixed(1),
-                style: TextStyle(
-                    color: fg, fontSize: 12.5, fontWeight: FontWeight.w800)),
-          ),
-        ]),
-        const SizedBox(height: 10),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(kRPill),
-          child: LinearProgressIndicator(
-            value: (avg / 100).clamp(0.0, 1.0),
-            minHeight: 5,
-            backgroundColor: kField,
-            valueColor: AlwaysStoppedAnimation(fg),
-          ),
-        ),
-        const SizedBox(height: 10),
-        for (final g in list.take(4))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(children: [
-              Expanded(
-                child: Text('${g.jenis} · ${fmtDate(g.tanggal)}',
-                    style: const TextStyle(color: kMuted, fontSize: 11.5)),
-              ),
-              Text(g.nilai.toStringAsFixed(0),
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700, fontSize: 12.5)),
-            ]),
-          ),
-      ]),
-    );
-  }
 }
 
 // =====================================================================
 // GURU / ADMIN
 // =====================================================================
 
-class _TeacherRecap extends StatefulWidget {
-  final String? kelas;
-  final ValueChanged<String?> onKelas;
-  const _TeacherRecap({required this.kelas, required this.onKelas});
+/// Tabel input nilai: baris = siswa, kolom = UTS, UAS, Project, Tugas.
+/// Sel diisi angka bebas 0-100 (boleh koma), tanpa dropdown.
+class _NilaiGuru extends StatefulWidget {
+  const _NilaiGuru();
   @override
-  State<_TeacherRecap> createState() => _TeacherRecapState();
+  State<_NilaiGuru> createState() => _NilaiGuruState();
 }
 
-class _TeacherRecapState extends State<_TeacherRecap> {
+class _NilaiGuruState extends State<_NilaiGuru> {
+  static const _wNo = 24.0, _wNis = 56.0, _wNama = 98.0, _wSel = 42.0;
+  static const _hJudul = 32.0, _hBaris = 46.0;
+
+  String? _kelas;
+  String? _mapel;
+
+  /// Nilai yang baru diketik, belum tentu sudah balik dari Firestore.
+  final _ubah = <String, double>{};
+
+  List<String> get _opsiMapel =>
+      Session.isAdmin ? mapelList : (Session.user?.mapel ?? const <String>[]);
+
   @override
   Widget build(BuildContext c) => StreamBuilder<List<Student>>(
         stream: FirebaseService.i.studentsStream(),
         builder: (c, ss) {
-          if (ss.hasError) {
-            return GalatMuatan.dari(ss.error);
-          }
+          if (ss.hasError) return GalatMuatan.dari(ss.error);
           final students = ss.data ?? const <Student>[];
-          final kelasList = students.map((s) => s.kelas).toSet().toList()
-            ..sort();
-          final names = {for (final s in students) s.nis: s.name};
-          final activeKelas =
-              widget.kelas ?? (Session.isWaliKelas ? Session.waliKelas : null);
-          return Column(children: [
-            if (kelasList.isNotEmpty)
-              DropdownButtonFormField<String>(
-                initialValue:
-                    kelasList.contains(activeKelas) ? activeKelas : null,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Filter kelas'),
-                items: [
-                  for (final k in kelasList)
-                    DropdownMenuItem(value: k, child: Text(k)),
-                ],
-                onChanged: widget.onKelas,
-              ),
-            const SizedBox(height: 8),
-            StreamBuilder<List<Grade>>(
-              stream: FirebaseService.i.allGrades(),
-              builder: (c, gs) {
-                if (gs.hasError) {
-                  return GalatMuatan.dari(gs.error);
-                }
-                if (!gs.hasData) return const LoadingBox();
-                final grades = (gs.data ?? [])
-                    .where((g) => activeKelas == null || g.kelas == activeKelas)
-                    .toList();
-                if (grades.isEmpty) {
-                  return const EmptyState('📊', 'Belum ada nilai diinput',
-                      sub: 'Gunakan tombol + untuk menginput nilai siswa.');
-                }
-                final byStudent = <String, List<Grade>>{};
-                for (final g in grades) {
-                  byStudent.putIfAbsent(g.nis, () => []).add(g);
-                }
-                return Column(children: [
-                  for (final e in byStudent.entries)
-                    _studentRow(e.key, names[e.key] ?? e.key, e.value),
-                ]);
-              },
-            ),
-          ]);
+          final kelasList = students.map((s) => s.kelas).toSet().toList()..sort();
+          final kelas = _kelas ??
+              (Session.isWaliKelas && kelasList.contains(Session.waliKelas)
+                  ? Session.waliKelas
+                  : (kelasList.isEmpty ? null : kelasList.first));
+          final mapel =
+              _mapel ?? (_opsiMapel.length == 1 ? _opsiMapel.first : null);
+          final baris = students.where((s) => s.kelas == kelas).toList()
+            ..sort((a, b) => a.nis.compareTo(b.nis));
+          return StreamBuilder<List<Grade>>(
+            stream: FirebaseService.i.allGrades(),
+            builder: (c, gs) {
+              if (gs.hasError) {
+                return GalatMuatan.dari(gs.error);
+              }
+              final semua = gs.data ?? const <Grade>[];
+              final peta = (kelas == null || mapel == null)
+                  ? const <String, Grade>{}
+                  : petaNilai(semua, mapel, kelas);
+              return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(children: [
+                      Expanded(child: _pilihKelas(kelasList, kelas)),
+                      const SizedBox(width: 8),
+                      Expanded(child: _pilihMapel(mapel)),
+                    ]),
+                    const SizedBox(height: 10),
+                    if (kelas == null || mapel == null)
+                      const EmptyState('📊', 'Pilih kelas & mata pelajaran',
+                          sub: 'Tabel input muncul setelah keduanya dipilih.')
+                    else if (baris.isEmpty)
+                      const EmptyState('🧑‍🎓', 'Belum ada siswa di kelas ini')
+                    else ...[
+                      const SectionHead(
+                          'Input nilai: UTS, UAS, Project, Tugas'),
+                      _tabel(baris, mapel, kelas, peta),
+                      const SectionHead('Rekap per siswa'),
+                      for (final s in baris)
+                        _NilaiCard(
+                          ikon: Icons.person_rounded,
+                          judul: s.name,
+                          sub: 'NIS ${s.nis} · $mapel · '
+                              '${_rekap(s.nis, mapel, kelas, semua).terisi.length}'
+                              ' dari ${komponenNilaiList.length} komponen terisi',
+                          rekap: _rekap(s.nis, mapel, kelas, semua),
+                        ),
+                    ],
+                  ]);
+            },
+          );
         },
       );
 
-  Widget _studentRow(String nis, String name, List<Grade> list) {
-    final avg = list.map((g) => g.nilai).reduce((a, b) => a + b) / list.length;
-    return Card2(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const IconTile(Icons.person_rounded, size: 42),
-          const SizedBox(width: 10),
-          Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
-              Text('NIS $nis · ${list.length} nilai',
-                  style: const TextStyle(color: kMuted, fontSize: 11)),
+  Widget _pilihKelas(List<String> opsi, String? nilai) =>
+      DropdownButtonFormField<String>(
+        key: ValueKey('kelas-$nilai-${opsi.length}'),
+        initialValue: nilai,
+        isExpanded: true,
+        decoration: const InputDecoration(
+            labelText: 'Kelas',
+            prefixIcon: Icon(Icons.class_rounded, size: 18)),
+        items: [
+          for (final k in opsi) DropdownMenuItem(value: k, child: Text(k)),
+        ],
+        onChanged: (v) => setState(() => _kelas = v),
+      );
+
+  Widget _pilihMapel(String? nilai) => DropdownButtonFormField<String>(
+        key: ValueKey('mapel-$nilai'),
+        initialValue: nilai,
+        isExpanded: true,
+        decoration: const InputDecoration(
+            labelText: 'Mata pelajaran',
+            prefixIcon: Icon(Icons.menu_book_outlined, size: 18)),
+        items: [
+          for (final m in _opsiMapel)
+            DropdownMenuItem(value: m, child: Text(m)),
+        ],
+        onChanged: (v) => setState(() => _mapel = v),
+      );
+
+  Widget _tabel(
+      List<Student> baris, String mapel, String kelas, Map<String, Grade> peta) {
+    Widget judul(double lebar, String teks,
+            {TextAlign rata = TextAlign.center}) =>
+        SizedBox(
+            width: lebar,
+            child: Text(teks,
+                textAlign: rata,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                    color: kMuted,
+                    letterSpacing: .3)));
+
+    Widget teks(double lebar, String isi, {bool tengah = false}) => SizedBox(
+          width: lebar,
+          child: Text(isi,
+              textAlign: tengah ? TextAlign.center : TextAlign.start,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style:
+                  const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+        );
+
+    return Container(
+      decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: kLine),
+          borderRadius: BorderRadius.circular(kRField)),
+      child: Column(children: [
+        Container(
+          height: _hJudul,
+          color: kSoft,
+          child: Row(children: [
+            judul(_wNo, 'NO'),
+            judul(_wNis, 'NIS'),
+            judul(_wNama, 'NAMA SISWA', rata: TextAlign.start),
+            for (final k in komponenNilaiList) judul(_wSel, k.toUpperCase()),
+          ]),
+        ),
+        for (var i = 0; i < baris.length; i++)
+          Container(
+            height: _hBaris,
+            color: i.isEven ? Colors.white : kField,
+            child: Row(children: [
+              teks(_wNo, '${i + 1}', tengah: true),
+              teks(_wNis, baris[i].nis, tengah: true),
+              teks(_wNama, baris[i].name),
+              for (final k in komponenNilaiList)
+                SizedBox(
+                  width: _wSel,
+                  child: _SelNilai(
+                    // Kunci per sel: tulisan guru tidak hilang saat stream
+                    // Firestore mengirim ulang data lama.
+                    key: ValueKey('${baris[i].nis}-$mapel-$k'),
+                    nilai: _ubah['${baris[i].nis}|$k'] ??
+                        peta['${baris[i].nis}|$k']?.nilai,
+                    simpan: (v) => _simpan(baris[i], mapel, kelas, k, v,
+                        peta['${baris[i].nis}|$k']),
+                  ),
+                ),
             ]),
           ),
-          Pill(avg.toStringAsFixed(1),
-              bg: avg >= 75 ? kGreenBg : kYellowBg,
-              fg: avg >= 75 ? kGreen : kAmber),
-        ]),
-        const SizedBox(height: 6),
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final g in list.take(6))
-            Pill('${g.mapel.split(' ').first} ${g.nilai.toStringAsFixed(0)}',
-                bg: kBg, fg: kMuted),
-          // Sebelumnya 9 nilai hanya tampil 6 tanpa penjelasan.
-          if (list.length > 6)
-            Pill('+${list.length - 6} lagi', bg: kSoft, fg: kPrimary),
-        ]),
       ]),
     );
   }
-}
 
-class NilaiForm extends StatefulWidget {
-  const NilaiForm({super.key});
-  @override
-  State<NilaiForm> createState() => _NilaiFormState();
-}
-
-class _NilaiFormState extends State<NilaiForm> {
-  final nilai = TextEditingController();
-  final _cSiswa = Kolom('Siswa');
-  final _cMapel = Kolom('Mata pelajaran');
-  final _cKelas = Kolom('Kelas');
-  final _cNilai = Kolom('Nilai');
-  String? kelas;
-  String? nis;
-  String mapel = '';
-  String jenis = jenisNilaiList.first;
-  DateTime tanggal = DateTime.now();
-  bool busy = false;
-
-  @override
-  Widget build(BuildContext c) => AppPage('Input nilai', [
-        StreamBuilder<List<Student>>(
-          stream: FirebaseService.i.studentsStream(),
-          builder: (c, snap) {
-            if (snap.hasError) {
-              return GalatMuatan.dari(snap.error);
-            }
-            final students = snap.data ?? const <Student>[];
-            final kelasList = students.map((s) => s.kelas).toSet().toList()
-              ..sort();
-            final inKelas =
-                students.where((s) => s.kelas == (kelas ?? '')).toList();
-            return Column(children: [
-              DropdownButtonFormField<String>(
-                initialValue: kelas,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Kelas'),
-                items: [
-                  for (final k in kelasList)
-                    DropdownMenuItem(value: k, child: Text(k)),
-                ],
-                onChanged: (v) => setState(() {
-                  kelas = v;
-                  nis = null;
-                }),
-              ),
-              if (kelasList.isEmpty)
-                Card2(
-                  color: kYellowBg,
-                  child: Text(
-                    Session.isGuru
-                        ? 'Admin belum menetapkan kelas ajar untuk akun ini, jadi belum ada kelas yang bisa diinput.'
-                        : 'Belum ada kelas dengan siswa.',
-                    style: const TextStyle(color: kAmber, fontSize: 12),
-                  ),
-                ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                initialValue: nis,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Siswa'),
-                items: [
-                  for (final s in inKelas)
-                    DropdownMenuItem(
-                        value: s.nis, child: Text('${s.name} · ${s.nis}')),
-                ],
-                onChanged: (v) => setState(() => nis = v),
-              ),
-              const SizedBox(height: 10),
-            ]);
+  RekapNilai _rekap(String nis, String mapel, String kelas, List<Grade> semua) {
+    for (final r in rekapNilai(semua.where((g) => g.nis == nis).toList())) {
+      if (r.mapel == mapel && r.kelas == kelas) {
+        return RekapNilai(
+          mapel: r.mapel,
+          kelas: r.kelas,
+          nilai: {
+            for (final k in komponenNilaiList)
+              k: _ubah['$nis|$k'] ?? r.nilaiKomponen(k),
           },
-        ),
-        _mapelField(),
-        const SizedBox(height: 10),
-        const Text('Jenis penilaian',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-        const SizedBox(height: 6),
-        Chips(jenisNilaiList, jenisNilaiList.indexOf(jenis),
-            (i) => setState(() => jenis = jenisNilaiList[i])),
-        Field('Nilai (0–100)', controller: nilai, kolom: _cNilai),
-        Card2(
-          onTap: _pickDate,
-          child: Row(children: [
-            const IconTile(Icons.event_rounded, size: 42),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Tanggal penilaian',
-                        style: TextStyle(fontWeight: FontWeight.w700)),
-                    Text(fmtDateFull(tanggal),
-                        style: const TextStyle(color: kMuted, fontSize: 12)),
-                  ]),
-            ),
-          ]),
-        ),
-        const SizedBox(height: 10),
-        Btn(busy ? 'Menyimpan...' : 'Simpan nilai', busy ? null : _save),
-      ]);
-
-  /// Mapel yang boleh dipilih: admin semua, guru hanya mapel yang diampu.
-  List<String> _opsiMapel() {
-    if (Session.isAdmin) return mapelList;
-    return Session.user?.mapel ?? const <String>[];
-  }
-
-  Widget _mapelField() {
-    final options = _opsiMapel();
-    return DropdownButtonFormField<String>(
-      initialValue: options.contains(mapel) ? mapel : null,
-      isExpanded: true,
-      decoration: const InputDecoration(labelText: 'Mata pelajaran'),
-      items: [
-        for (final m in options) DropdownMenuItem(value: m, child: Text(m)),
-      ],
-      onChanged: (v) => setState(() => mapel = v ?? mapel),
-      validator: (v) => v == null ? 'Pilih mapel' : null,
+          terisi: {
+            for (final k in komponenNilaiList)
+              if (r.terisi.contains(k) || _ubah.containsKey('$nis|$k')) k,
+          },
+        );
+      }
+    }
+    return RekapNilai(
+      mapel: mapel,
+      kelas: kelas,
+      nilai: {for (final k in komponenNilaiList) k: _ubah['$nis|$k'] ?? 0},
+      terisi: {
+        for (final k in komponenNilaiList)
+          if (_ubah.containsKey('$nis|$k')) k,
+      },
     );
   }
 
-  Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: tanggal,
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime.now().add(const Duration(days: 30)),
-    );
-    if (picked != null) setState(() => tanggal = picked);
-  }
-
-  Future<void> _save() async {
-    final options = _opsiMapel();
-    final mapelDipilih = options.contains(mapel) ? mapel : null;
-    if (options.isEmpty) {
-      toast(context, 'Mapel akun ini belum diatur admin');
-      return;
-    }
-    final v = double.tryParse(nilai.text.trim().replaceAll(',', '.'));
-    // Hanya kolom yang benar-benar kosong/salah yang ditandai.
-    final salah = periksa({
-      _cSiswa: nis == null ? 'Pilih siswa dulu' : null,
-      _cMapel: mapelDipilih == null ? 'Pilih mata pelajaran' : null,
-      _cKelas: kelas == null ? 'Pilih kelas' : null,
-      _cNilai: nilai.text.trim().isEmpty
-          ? 'Nilai wajib diisi'
-          : (v == null
-              ? 'Nilai harus berupa angka'
-              : (v < 0 || v > 100 ? 'Nilai harus antara 0–100' : null)),
-    });
-    if (!salah.cocok) {
-      toast(context, salah.pesan);
-      return;
-    }
-    setState(() => busy = true);
+  Future<bool> _simpan(Student s, String mapel, String kelas, String komponen,
+      double nilai, Grade? ada) async {
+    setState(() => _ubah['${s.nis}|$komponen'] = nilai);
     try {
-      await FirebaseService.i.addGrade(Grade(
-        id: '',
-        nis: nis!,
-        kelas: kelas!,
-        mapel: mapelDipilih!,
-        jenis: jenis,
-        nilai: v!,
-        tanggal: tanggal,
-        guruUid: Session.uid ?? '',
-        guruName: Session.name,
-      ));
-      if (!mounted) return;
-      Navigator.pop(context);
-      toast(context, 'Nilai tersimpan');
+      await FirebaseService.i.simpanSatuNilai(
+        nis: s.nis,
+        kelas: kelas,
+        mapel: mapel,
+        jenis: komponen,
+        nilai: nilai,
+        idLama: ada?.id,
+      );
+      return true;
     } catch (e) {
-      if (mounted) toast(context, pesanGalat(e));
-    } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => _ubah.remove('${s.nis}|$komponen'));
+        toast(context, pesanGalat(e));
+      }
+      return false;
     }
   }
+}
+
+/// Satu sel nilai: angka diketik bebas (0-100, boleh koma), disimpan saat
+/// fokus pindah atau tombol selesai ditekan.
+class _SelNilai extends StatefulWidget {
+  final double? nilai;
+  final Future<bool> Function(double) simpan;
+  const _SelNilai({super.key, required this.nilai, required this.simpan});
+
+  @override
+  State<_SelNilai> createState() => _SelNilaiState();
+}
+
+class _SelNilaiState extends State<_SelNilai> {
+  late final TextEditingController _c =
+      TextEditingController(text: _teks(widget.nilai));
+  final FocusNode _f = FocusNode();
+
+  static String _teks(double? v) => v == null ? '' : angkaNilai(v);
+
+  @override
+  void initState() {
+    super.initState();
+    _f.addListener(() {
+      if (!_f.hasFocus) _kirim();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _SelNilai lama) {
+    super.didUpdateWidget(lama);
+    if (widget.nilai != lama.nilai && !_f.hasFocus) _c.text = _teks(widget.nilai);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    _f.dispose();
+    super.dispose();
+  }
+
+  Future<void> _kirim() async {
+    final teks = _c.text.trim();
+    if (teks.isEmpty || parseNilai(teks) == widget.nilai) return;
+    final v = parseNilai(teks);
+    if (v == null) {
+      toast(context, 'Nilai harus angka 0–100');
+      _c.text = _teks(widget.nilai);
+      return;
+    }
+    final ok = await widget.simpan(v);
+    if (!mounted) return;
+    if (!ok) _c.text = _teks(widget.nilai);
+  }
+
+  @override
+  Widget build(BuildContext c) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+        child: TextField(
+          controller: _c,
+          focusNode: _f,
+          textAlign: TextAlign.center,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+            LengthLimitingTextInputFormatter(5),
+          ],
+          onSubmitted: (_) => _kirim(),
+          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: '0',
+            hintStyle: const TextStyle(
+                color: kMuted, fontSize: 11, fontWeight: FontWeight.w400),
+            filled: true,
+            fillColor: Colors.white,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(6),
+                borderSide: const BorderSide(color: kLine)),
+            enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(6),
+                borderSide: const BorderSide(color: kLine)),
+            focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(6),
+                borderSide: const BorderSide(color: kPrimary, width: 1.2)),
+          ),
+        ),
+      );
 }

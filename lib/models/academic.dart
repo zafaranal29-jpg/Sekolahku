@@ -355,23 +355,23 @@ class RekapMapel {
   final int total;
   final int hadir;
 
-  /// Nomor pertemuan yang tidak dihadiri (selain 'Hadir'), urut naik.
-  final List<int> tidakHadir;
+  /// Jumlah tiap status ('Hadir', 'Sakit', 'Izin', 'Alpa').
+  final Map<String, int> hitung;
 
   const RekapMapel({
     required this.mapel,
     required this.kelas,
     required this.total,
     required this.hadir,
-    required this.tidakHadir,
+    required this.hitung,
   });
 
   int get persen => total == 0 ? 0 : (hadir * 100 / total).round();
 }
 
 /// Kelompokkan absensi per (mata pelajaran, kelas): persentase kehadiran +
-/// daftar pertemuan yang tidak dihadiri. Satu pertemuan hanya dihitung sekali
-/// (catatan terbaru menang), biar persennya tidak bisa lebih dari 100%.
+/// jumlah tiap status. Satu pertemuan hanya dihitung sekali (catatan terbaru
+/// menang), biar persennya tidak bisa lebih dari 100%.
 /// Satu mata pelajaran bisa muncul lebih dari sekali kalau kelasnya beda.
 List<RekapMapel> rekapPerMapel(List<Attendance> list) {
   final peta = <String, List<Attendance>>{};
@@ -380,14 +380,16 @@ List<RekapMapel> rekapPerMapel(List<Attendance> list) {
   }
   final hasil = <RekapMapel>[];
   peta.forEach((_, isi) {
-    final urut = isi..sort((a, b) => a.pertemuan.compareTo(b.pertemuan));
+    final hitung = <String, int>{};
+    for (final a in isi) {
+      hitung[a.status] = (hitung[a.status] ?? 0) + 1;
+    }
     hasil.add(RekapMapel(
-      mapel: urut.first.mapel,
-      kelas: urut.first.kelas,
-      total: urut.length,
-      hadir: urut.where((a) => a.status == 'Hadir').length,
-      tidakHadir:
-          urut.where((a) => a.status != 'Hadir').map((a) => a.pertemuan).toList(),
+      mapel: isi.first.mapel,
+      kelas: isi.first.kelas,
+      total: isi.length,
+      hadir: isi.where((a) => a.status == 'Hadir').length,
+      hitung: hitung,
     ));
   });
   hasil.sort((a, b) {
@@ -395,4 +397,96 @@ List<RekapMapel> rekapPerMapel(List<Attendance> list) {
     return m != 0 ? m : a.kelas.compareTo(b.kelas);
   });
   return hasil;
+}
+
+/// Nilai terakhir per sel (NIS + komponen) untuk satu kelas & mata pelajaran,
+/// dipakai tabel input guru.
+Map<String, Grade> petaNilai(List<Grade> list, String mapel, String kelas) {
+  final hasil = <String, Grade>{};
+  for (final g in list) {
+    if (g.mapel != mapel || g.kelas != kelas) continue;
+    final kunci = '${g.nis}|${g.jenis}';
+    final lama = hasil[kunci];
+    if (lama == null || g.tanggal.isAfter(lama.tanggal)) hasil[kunci] = g;
+  }
+  return hasil;
+}
+
+/// Satu nilai terbaru per (mata pelajaran, kelas, komponen). Nilai ganda untuk
+/// komponen yang sama dibuang supaya tidak dihitung dua kali.
+List<Grade> nilaiTerbaru(List<Grade> list) {
+  final peta = <String, Grade>{};
+  for (final g in list) {
+    final kunci = '${g.mapel}|${g.kelas}|${g.jenis}';
+    final lama = peta[kunci];
+    if (lama == null || g.tanggal.isAfter(lama.tanggal)) peta[kunci] = g;
+  }
+  return peta.values.toList();
+}
+
+/// Rekap nilai satu (mata pelajaran, kelas) untuk satu siswa.
+/// Komponen yang belum diisi guru dihitung 0, dan rata-rata selalu dibagi
+/// jumlah komponen (bukan jumlah yang terisi).
+class RekapNilai {
+  final String mapel;
+  final String kelas;
+
+  /// Nilai tiap komponen; yang belum diisi bernilai 0.
+  final Map<String, double> nilai;
+
+  /// Komponen yang sudah diisi guru (walau nilainya 0).
+  final Set<String> terisi;
+
+  const RekapNilai({
+    required this.mapel,
+    required this.kelas,
+    required this.nilai,
+    required this.terisi,
+  });
+
+  double get rata =>
+      nilai.values.fold(0.0, (a, b) => a + b) / komponenNilaiList.length;
+
+  double nilaiKomponen(String komponen) => nilai[komponen] ?? 0;
+}
+
+/// Rekap nilai per (mata pelajaran, kelas) dari daftar nilai satu siswa.
+List<RekapNilai> rekapNilai(List<Grade> list) {
+  final peta = <String, Map<String, Grade>>{};
+  for (final g in nilaiTerbaru(list)) {
+    peta.putIfAbsent('${g.mapel}|${g.kelas}', () => <String, Grade>{})[g.jenis] = g;
+  }
+  final hasil = <RekapNilai>[];
+  peta.forEach((_, isi) {
+    final contoh = isi.values.first;
+    hasil.add(RekapNilai(
+      mapel: contoh.mapel,
+      kelas: contoh.kelas,
+      nilai: {
+        for (final k in komponenNilaiList) k: isi[k]?.nilai ?? 0,
+      },
+      terisi: {for (final k in komponenNilaiList) if (isi[k] != null) k},
+    ));
+  });
+  hasil.sort((a, b) {
+    final m = a.mapel.compareTo(b.mapel);
+    return m != 0 ? m : a.kelas.compareTo(b.kelas);
+  });
+  return hasil;
+}
+
+/// Baca nilai yang diketik guru: boleh koma atau titik, 0 sampai 100, tanpa
+/// minus. null berarti tidak sah.
+double? parseNilai(String teks) {
+  final t = teks.trim().replaceAll(',', '.');
+  if (t.isEmpty) return null;
+  final v = double.tryParse(t);
+  if (v == null || v.isNaN || v < 0 || v > 100) return null;
+  return v;
+}
+
+/// Tampilkan nilai: 90.0 -> '90', 87.5 -> '87.5'.
+String angkaNilai(double v) {
+  final t = v.toStringAsFixed(1);
+  return t.endsWith('.0') ? t.substring(0, t.length - 2) : t;
 }

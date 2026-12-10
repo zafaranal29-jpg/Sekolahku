@@ -859,6 +859,49 @@ class FirebaseService {
   Future<void> deleteGrade(String id) =>
       db.collection('grades').doc(id).delete();
 
+  /// Simpan satu komponen nilai dari tabel input guru. Id dokumen tetap per
+  /// NIS+mapel+komponen, jadi satu komponen cuma punya satu nilai (yang lama
+  /// ditimpa, bukan ditambah baris baru).
+  Future<void> simpanSatuNilai({
+    required String nis,
+    required String kelas,
+    required String mapel,
+    required String jenis,
+    required double nilai,
+    String? idLama,
+  }) async {
+    final guru = Session.user!;
+    final ref = db
+        .collection('grades')
+        .doc(idLama ?? '$nis-${_slug(mapel)}-${_slug(jenis)}');
+    final lama = await ref.get();
+    final sebelum = (lama.data()?['nilai'] as num?)?.toDouble();
+    final uid = await _studentUid(nis);
+    await ref.set({
+      'nis': nis,
+      'kelas': kelas,
+      'mapel': mapel,
+      'jenis': jenis,
+      'nilai': nilai,
+      'tanggal': DateTime.now().toIso8601String(),
+      'guruUid': guru.uid,
+      'guruName': guru.name,
+      'tahunAjaran': (lama.data()?['tahunAjaran'] as String?) ?? '2025/2026',
+      'studentUid': uid,
+      'parentUids': await _parentUids(nis),
+    });
+    // Nilai yang tidak berubah tidak perlu bikin notifikasi.
+    if (sebelum == nilai) return;
+    await notify(
+      title: 'Nilai baru: $mapel',
+      sub: '$jenis · ${angkaNilai(nilai)} untuk $nis',
+      emoji: '📊',
+      type: 'nilai',
+      toUid: uid,
+      toKelas: kelas,
+    );
+  }
+
   Stream<List<Attendance>> attendanceFor(String nis) =>
       _tetap('attendanceFor:$nis', () => _rawattendanceFor(nis));
 

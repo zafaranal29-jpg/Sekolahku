@@ -434,91 +434,78 @@ class _Recap extends StatelessWidget {
                     const ['Hadir', 'Sakit', 'Izin', 'Alpa']),
                 const SizedBox(height: 4),
                 const SectionHead('Rekap per mata pelajaran'),
-                _TabelRekap(rekapPerMapel(list)),
+                for (final r in rekapPerMapel(list)) _KartuAbsen(r),
               ]);
         },
       );
 }
 
-/// Tabel rekap siswa: satu baris per mata pelajaran (mata pelajaran, kelas,
-/// persentase presensi, nomor pertemuan yang tidak dihadiri).
-class _TabelRekap extends StatelessWidget {
-  final List<RekapMapel> rekap;
-  const _TabelRekap(this.rekap);
-
-  // Bobot lebar kolom: mapel, kelas, presensi, pertemuan tidak hadir.
-  static const _bobot = [30, 10, 15, 26];
+/// Kartu rekap siswa per mata pelajaran: persentase kehadiran + bar +
+/// jumlah tiap status. Sengaja bukan tabel — mengikuti tampilan nilai.
+class _KartuAbsen extends StatelessWidget {
+  final RekapMapel rekap;
+  const _KartuAbsen(this.rekap);
 
   @override
   Widget build(BuildContext c) {
-    Expanded sel(int i, Widget isi) =>
-        Expanded(flex: _bobot[i], child: isi);
-
-    Widget kepala(String t, {bool tengah = false}) => Text(t,
-        textAlign: tengah ? TextAlign.center : TextAlign.start,
-        style: const TextStyle(
-            fontSize: 9,
-            fontWeight: FontWeight.w800,
-            color: kMuted,
-            letterSpacing: .4));
-
-    return Container(
-      margin: const EdgeInsets.only(top: 8),
-      decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: kLine),
-          borderRadius: BorderRadius.circular(kRField)),
-      child: Column(children: [
-        Container(
-          color: kSoft,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          child: Row(children: [
-            sel(0, kepala('MATA PELAJARAN')),
-            sel(1, kepala('KELAS', tengah: true)),
-            sel(2, kepala('PRESENSI', tengah: true)),
-            sel(3, kepala('TIDAK HADIR PERTEMUAN KE')),
-          ]),
-        ),
-        for (var i = 0; i < rekap.length; i++)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-            decoration: BoxDecoration(
-                color: i.isEven ? Colors.white : kField,
-                border: i == 0
-                    ? null
-                    : const Border(top: BorderSide(color: kLine))),
-            child: Row(children: [
-              sel(
-                  0,
-                  Text(rekap[i].mapel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 12, fontWeight: FontWeight.w700))),
-              sel(
-                  1,
-                  Text(rekap[i].kelas,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 11.5, color: kMuted))),
-              sel(
-                  2,
-                  Text('${rekap[i].persen}%',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          color: rekap[i].persen < 75 ? kRed : kInk))),
-              sel(
-                  3,
-                  Text(
-                      rekap[i].tidakHadir.isEmpty
-                          ? '—'
-                          : rekap[i].tidakHadir.join(', '),
-                      style:
-                          const TextStyle(fontSize: 11.5, color: kMuted))),
+    final persen = rekap.persen;
+    final (bg, fg) = persen >= 85
+        ? (kGreenBg, kGreen)
+        : persen >= 75
+            ? (kSoft, kPrimary)
+            : (kRedBg, kRed);
+    return Card2(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const IconTile(Icons.event_available_rounded,
+              size: 36, bg: kSoft, fg: kPrimary),
+          const SizedBox(width: 10),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(rekap.mapel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5)),
+              Text('${rekap.kelas} · ${rekap.total} pertemuan dicatat',
+                  style: const TextStyle(color: kMuted, fontSize: 10.5)),
             ]),
           ),
+          const SizedBox(width: 8),
+          Pill('$persen%', bg: bg, fg: fg),
+        ]),
+        const SizedBox(height: 10),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(kRPill),
+          child: LinearProgressIndicator(
+            value: (persen / 100).clamp(0.0, 1.0),
+            minHeight: 5,
+            backgroundColor: kField,
+            valueColor: AlwaysStoppedAnimation(fg),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(children: [
+          for (final st in statusAbsenList)
+            Expanded(child: _hitungStatus(st, rekap.hitung[st] ?? 0)),
+        ]),
       ]),
     );
+  }
+
+  Widget _hitungStatus(String status, int jumlah) {
+    final (_, fg, _) = _absenStyle(status);
+    return Column(children: [
+      Text('$jumlah',
+          style:
+              TextStyle(color: fg, fontWeight: FontWeight.w800, fontSize: 14)),
+      const SizedBox(height: 2),
+      Text(status,
+          style: const TextStyle(color: kMuted, fontSize: 10),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis),
+    ]);
   }
 }

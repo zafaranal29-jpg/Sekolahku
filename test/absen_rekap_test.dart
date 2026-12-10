@@ -26,7 +26,7 @@ void main() {
     expect(u.firstWhere((x) => x.mapel == 'Matematika').status, 'Hadir');
   });
 
-  test('rekapPerMapel: persen + daftar pertemuan tidak hadir', () {
+  test('rekapPerMapel: persen + jumlah tiap status', () {
     final r = rekapPerMapel([
       a('Kriptografi', 1, 'Hadir'),
       a('Kriptografi', 2, 'Alpa'),
@@ -37,7 +37,7 @@ void main() {
     expect(r.first.mapel, 'Jaringan Mobile'); // urut alfabet
     expect(r.first.persen, 100);
     expect(r.last.persen, 33);
-    expect(r.last.tidakHadir, [2, 3]);
+    expect(r.last.hitung, {'Hadir': 1, 'Alpa': 1, 'Izin': 1});
   });
 
   test('rekapPerMapel: satu pertemuan dihitung sekali, catatan terbaru menang',
@@ -49,6 +49,6 @@ void main() {
     ]);
     expect(r.single.total, 2);
     expect(r.single.persen, 100);
-    expect(r.single.tidakHadir, isEmpty);
+    expect(r.single.hitung['Alpa'], isNull);
   });
 }
