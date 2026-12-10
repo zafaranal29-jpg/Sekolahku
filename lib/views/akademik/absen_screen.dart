@@ -378,11 +378,14 @@ class _Recap extends StatelessWidget {
           if (list.isEmpty) {
             return const EmptyState('🗓️', 'Belum ada data kehadiran');
           }
-          final total = list.length;
-          final hadir = list.where((a) => a.status == 'Hadir').length;
-          final sakit = list.where((a) => a.status == 'Sakit').length;
-          final izin = list.where((a) => a.status == 'Izin').length;
-          final alpa = list.where((a) => a.status == 'Alpa').length;
+          // Ring & grafik pakai himpunan yang sama dengan tabel rekap
+          // (satu catatan terbaru per pertemuan) supaya angkanya konsisten.
+          final unik = absenTerbaru(list);
+          final total = unik.length;
+          final hadir = unik.where((a) => a.status == 'Hadir').length;
+          final sakit = unik.where((a) => a.status == 'Sakit').length;
+          final izin = unik.where((a) => a.status == 'Izin').length;
+          final alpa = unik.where((a) => a.status == 'Alpa').length;
           final pct = (hadir * 100 / total).round();
           return Column(
               crossAxisAlignment: CrossAxisAlignment.start,

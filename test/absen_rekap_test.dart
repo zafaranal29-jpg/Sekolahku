@@ -16,6 +16,16 @@ Attendance a(String mapel, int pertemuan, String status,
     );
 
 void main() {
+  test('absenTerbaru: satu catatan per pertemuan, terbaru menang', () {
+    final u = absenTerbaru([
+      a('Matematika', 1, 'Alpa', tanggal: '2026-01-01'),
+      a('Matematika', 1, 'Hadir', tanggal: '2026-03-01'),
+      a('Kriptografi', 1, 'Hadir'),
+    ]);
+    expect(u.length, 2);
+    expect(u.firstWhere((x) => x.mapel == 'Matematika').status, 'Hadir');
+  });
+
   test('rekapPerMapel: persen + daftar pertemuan tidak hadir', () {
     final r = rekapPerMapel([
       a('Kriptografi', 1, 'Hadir'),

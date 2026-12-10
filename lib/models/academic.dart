@@ -336,6 +336,18 @@ Map<String, Attendance> petaAbsen(List<Attendance> list, String mapel) {
   return hasil;
 }
 
+/// Satu catatan terbaru per (mata pelajaran, pertemuan). Catatan ganda untuk
+/// pertemuan yang sama dibuang supaya persentase tidak lebih dari 100%.
+List<Attendance> absenTerbaru(List<Attendance> list) {
+  final peta = <String, Attendance>{};
+  for (final a in list) {
+    final kunci = '${a.mapel}|${a.pertemuan}';
+    final lama = peta[kunci];
+    if (lama == null || a.tanggal.isAfter(lama.tanggal)) peta[kunci] = a;
+  }
+  return peta.values.toList();
+}
+
 /// Rekap satu mata pelajaran untuk tabel rekap siswa.
 class RekapMapel {
   final String mapel;
@@ -362,18 +374,12 @@ class RekapMapel {
 /// (catatan terbaru menang), biar persennya tidak bisa lebih dari 100%.
 List<RekapMapel> rekapPerMapel(List<Attendance> list) {
   final peta = <String, List<Attendance>>{};
-  for (final a in list) {
+  for (final a in absenTerbaru(list)) {
     peta.putIfAbsent(a.mapel, () => <Attendance>[]).add(a);
   }
   final hasil = <RekapMapel>[];
   peta.forEach((mapel, isi) {
-    final terbaru = <int, Attendance>{};
-    for (final a in isi) {
-      final lama = terbaru[a.pertemuan];
-      if (lama == null || a.tanggal.isAfter(lama.tanggal)) terbaru[a.pertemuan] = a;
-    }
-    final urut = terbaru.values.toList()
-      ..sort((a, b) => a.pertemuan.compareTo(b.pertemuan));
+    final urut = isi..sort((a, b) => a.pertemuan.compareTo(b.pertemuan));
     hasil.add(RekapMapel(
       mapel: mapel,
       kelas: urut.first.kelas,
