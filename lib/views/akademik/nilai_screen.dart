@@ -268,7 +268,7 @@ class _NilaiGuruState extends State<_NilaiGuru> {
                   ? Session.waliKelas
                   : (kelasList.isEmpty ? null : kelasList.first));
           final mapel =
-              _mapel ?? (_opsiMapel.length == 1 ? _opsiMapel.first : null);
+              _mapel ?? (_opsiMapel.isEmpty ? null : _opsiMapel.first);
           final baris = students.where((s) => s.kelas == kelas).toList()
             ..sort((a, b) => a.nis.compareTo(b.nis));
           return StreamBuilder<List<Grade>>(
