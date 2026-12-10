@@ -119,7 +119,8 @@ class _TabelAbsen extends StatefulWidget {
 
 class _TabelAbsenState extends State<_TabelAbsen> {
   static const _jmlPertemuan = 14;
-  static const _wNo = 34.0, _wNis = 82.0, _wNama = 140.0, _wSel = 44.0;
+  static const _wNo = 30.0, _wNis = 74.0, _wNama = 126.0, _wSel = 40.0;
+  static const _hBaris = 38.0;
 
   String? _kelas;
   String? _mapel;
@@ -207,46 +208,82 @@ class _TabelAbsenState extends State<_TabelAbsen> {
       );
 
   Widget _tabel(
-          List<Student> baris, String mapel, Map<String, Attendance> peta) =>
+      List<Student> baris, String mapel, Map<String, Attendance> peta) {
+    Widget kolomIdentitas = Column(children: [
+      Container(
+        height: _hBaris,
+        color: kSoft,
+        child: Row(children: [
+          _judul(_wNo, 'NO'),
+          _judul(_wNis, 'NIS'),
+          _judul(_wNama, 'NAMA SISWA', rata: TextAlign.start),
+        ]),
+      ),
+      for (var i = 0; i < baris.length; i++)
+        Container(
+          height: _hBaris,
+          color: i.isEven ? Colors.white : kField,
+          child: Row(children: [
+            _teks(_wNo, '${i + 1}', tengah: true),
+            _teks(_wNis, baris[i].nis, tengah: true),
+            _teks(_wNama, baris[i].name),
+          ]),
+        ),
+    ]);
+    Widget kolomPertemuan = Column(children: [
+      Container(
+        height: _hBaris,
+        color: kSoft,
+        child: Row(children: [
+          for (var p = 1; p <= _jmlPertemuan; p++) _judul(_wSel, '$p'),
+        ]),
+      ),
+      for (var i = 0; i < baris.length; i++)
+        Container(
+          height: _hBaris,
+          color: i.isEven ? Colors.white : kField,
+          child: Row(children: [
+            for (var p = 1; p <= _jmlPertemuan; p++)
+              _selAbsen(baris[i], mapel, p, peta['${baris[i].nis}|$p']),
+          ]),
+        ),
+    ]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Container(
         decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(kRCard),
             border: Border.all(color: kLine)),
         clipBehavior: Clip.antiAlias,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Column(children: [
-            Container(
-              color: kSoft,
-              child: Row(children: [
-                _judul(_wNo, 'NO'),
-                _judul(_wNis, 'NIS'),
-                _judul(_wNama, 'NAMA SISWA', rata: TextAlign.start),
-                for (var p = 1; p <= _jmlPertemuan; p++) _judul(_wSel, '$p'),
-              ]),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          kolomIdentitas,
+          Container(width: 1, height: _hBaris * (baris.length + 1), color: kLine),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: kolomPertemuan,
             ),
-            for (var i = 0; i < baris.length; i++)
-              Container(
-                color: i.isEven ? Colors.white : kField.withValues(alpha: .55),
-                child: Row(children: [
-                  _teks(_wNo, '${i + 1}', tengah: true),
-                  _teks(_wNis, baris[i].nis, tengah: true),
-                  _teks(_wNama, baris[i].name),
-                  for (var p = 1; p <= _jmlPertemuan; p++)
-                    _selAbsen(baris[i], mapel, p, peta['${baris[i].nis}|$p']),
-                ]),
-              ),
-          ]),
+          ),
+        ]),
+      ),
+      const SizedBox(height: 6),
+      const Row(children: [
+        Icon(Icons.swipe_left_rounded, size: 13, color: kMuted),
+        SizedBox(width: 5),
+        Expanded(
+          child: Text('Geser tabel ke kiri untuk pertemuan berikutnya',
+              style: TextStyle(color: kMuted, fontSize: 10.5)),
         ),
-      );
+      ]),
+    ]);
+  }
 
-  Widget _judul(double lebar, String teks,
-          {TextAlign rata = TextAlign.center}) =>
+  Widget _judul(double lebar, String teks, {TextAlign rata = TextAlign.center}) =>
       SizedBox(
         width: lebar,
+        height: _hBaris,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(teks,
               textAlign: rata,
               maxLines: 1,
@@ -260,16 +297,20 @@ class _TabelAbsenState extends State<_TabelAbsen> {
 
   Widget _teks(double lebar, String teks, {bool tengah = false}) => SizedBox(
         width: lebar,
+        height: _hBaris,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-          child: Text(teks,
-              textAlign: tengah ? TextAlign.center : TextAlign.start,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: tengah ? FontWeight.w600 : FontWeight.w700,
-                  color: kInk)),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Align(
+            alignment: tengah ? Alignment.center : Alignment.centerLeft,
+            child: Text(teks,
+                textAlign: tengah ? TextAlign.center : TextAlign.start,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: tengah ? FontWeight.w600 : FontWeight.w700,
+                    color: kInk)),
+          ),
         ),
       );
 
@@ -280,7 +321,7 @@ class _TabelAbsenState extends State<_TabelAbsen> {
     final fg = status == null ? kMuted : _absenStyle(status).$2;
     return SizedBox(
       width: _wSel,
-      height: 38,
+      height: _hBaris,
       child: PopupMenuButton<String>(
         tooltip: 'Pertemuan $p',
         padding: EdgeInsets.zero,
