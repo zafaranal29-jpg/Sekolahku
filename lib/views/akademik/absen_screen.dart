@@ -119,7 +119,7 @@ class _TabelAbsen extends StatefulWidget {
 
 class _TabelAbsenState extends State<_TabelAbsen> {
   static const _jmlPertemuan = 14;
-  static const _wNo = 30.0, _wNis = 74.0, _wNama = 126.0, _wSel = 40.0;
+  static const _wNo = 30.0, _wNis = 74.0, _wNama = 126.0, _wSel = 42.0;
   static const _hBaris = 38.0;
 
   String? _kelas;
@@ -348,10 +348,15 @@ class _TabelAbsenState extends State<_TabelAbsen> {
               borderRadius: BorderRadius.circular(6)),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             if (status != null)
-              Text(hurufAbsen(status),
-                  style: TextStyle(
-                      fontSize: 11.5, fontWeight: FontWeight.w800, color: fg)),
-            Icon(Icons.arrow_drop_down, size: 15, color: fg),
+              Padding(
+                padding: const EdgeInsets.only(right: 1.5),
+                child: Text(hurufAbsen(status),
+                    style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: fg)),
+              ),
+            Icon(Icons.arrow_drop_down, size: 14, color: fg),
           ]),
         ),
       ),
