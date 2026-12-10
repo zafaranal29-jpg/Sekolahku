@@ -335,3 +335,55 @@ Map<String, Attendance> petaAbsen(List<Attendance> list, String mapel) {
   }
   return hasil;
 }
+
+/// Rekap satu mata pelajaran untuk tabel rekap siswa.
+class RekapMapel {
+  final String mapel;
+  final String kelas;
+  final int total;
+  final int hadir;
+
+  /// Nomor pertemuan yang tidak dihadiri (selain 'Hadir'), urut naik.
+  final List<int> tidakHadir;
+
+  const RekapMapel({
+    required this.mapel,
+    required this.kelas,
+    required this.total,
+    required this.hadir,
+    required this.tidakHadir,
+  });
+
+  int get persen => total == 0 ? 0 : (hadir * 100 / total).round();
+}
+
+/// Kelompokkan absensi per mata pelajaran: persentase kehadiran + daftar
+/// pertemuan yang tidak dihadiri. Satu pertemuan hanya dihitung sekali
+/// (catatan terbaru menang), biar persennya tidak bisa lebih dari 100%.
+List<RekapMapel> rekapPerMapel(List<Attendance> list) {
+  final peta = <String, List<Attendance>>{};
+  for (final a in list) {
+    peta.putIfAbsent(a.mapel, () => <Attendance>[]).add(a);
+  }
+  final hasil = <RekapMapel>[];
+  peta.forEach((mapel, isi) {
+    final terbaru = <int, Attendance>{};
+    for (final a in isi) {
+      final lama = terbaru[a.pertemuan];
+      if (lama == null || a.tanggal.isAfter(lama.tanggal)) terbaru[a.pertemuan] = a;
+    }
+    final urut = terbaru.values.toList()
+      ..sort((a, b) => a.pertemuan.compareTo(b.pertemuan));
+    hasil.add(RekapMapel(
+      mapel: mapel,
+      kelas: urut.first.kelas,
+      total: urut.length,
+      hadir: urut.where((a) => a.status == 'Hadir').length,
+      tidakHadir:
+          urut.where((a) => a.status != 'Hadir').map((a) => a.pertemuan).toList(),
+    ));
+  })
+    ;
+  hasil.sort((a, b) => a.mapel.compareTo(b.mapel));
+  return hasil;
+}
