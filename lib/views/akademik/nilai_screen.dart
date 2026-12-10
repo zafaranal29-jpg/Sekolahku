@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -464,8 +466,8 @@ class _NilaiGuruState extends State<_NilaiGuru> {
   }
 }
 
-/// Satu sel nilai: angka diketik bebas (0-100, boleh koma), disimpan saat
-/// fokus pindah atau tombol selesai ditekan.
+/// Satu sel nilai: angka diketik bebas (0-100, boleh koma). Disimpan otomatis
+/// 700 ms setelah ketikan berhenti — event blur di Flutter web tidak andal.
 class _SelNilai extends StatefulWidget {
   final double? nilai;
   final Future<bool> Function(double) simpan;
@@ -479,6 +481,7 @@ class _SelNilaiState extends State<_SelNilai> {
   late final TextEditingController _c =
       TextEditingController(text: _teks(widget.nilai));
   final FocusNode _f = FocusNode();
+  Timer? _tunda;
 
   static String _teks(double? v) => v == null ? '' : angkaNilai(v);
 
@@ -498,12 +501,14 @@ class _SelNilaiState extends State<_SelNilai> {
 
   @override
   void dispose() {
+    _tunda?.cancel();
     _c.dispose();
     _f.dispose();
     super.dispose();
   }
 
   Future<void> _kirim() async {
+    _tunda?.cancel();
     final teks = _c.text.trim();
     if (teks.isEmpty || parseNilai(teks) == widget.nilai) return;
     final v = parseNilai(teks);
@@ -529,6 +534,10 @@ class _SelNilaiState extends State<_SelNilai> {
             FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
             LengthLimitingTextInputFormatter(5),
           ],
+          onChanged: (_) {
+            _tunda?.cancel();
+            _tunda = Timer(const Duration(milliseconds: 700), _kirim);
+          },
           onSubmitted: (_) => _kirim(),
           style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
           decoration: InputDecoration(
