@@ -47,41 +47,6 @@ class _StatusPill extends StatelessWidget {
   }
 }
 
-/// Chip pilih status pada form input absen (Hadir/Sakit/Izin/Alpa).
-class _StatusChip extends StatelessWidget {
-  final String status;
-  final bool selected;
-  final VoidCallback onTap;
-  const _StatusChip(this.status, {required this.selected, required this.onTap});
-
-  @override
-  Widget build(BuildContext c) {
-    final (bg, fg, icon) = _absenStyle(status);
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? bg : kField,
-          borderRadius: BorderRadius.circular(kRPill),
-          border: Border.all(
-              color: selected ? fg.withValues(alpha: .55) : kLine, width: 1.2),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 14, color: selected ? fg : kMuted),
-          const SizedBox(width: 6),
-          Text(status,
-              style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: selected ? fg : kMuted)),
-        ]),
-      ),
-    );
-  }
-}
-
 /// Absensi (PRD F10).
 class AbsenScreen extends StatefulWidget {
   /// true = tampil sebagai isi tab Akademik (tanpa AppPage/Scaffold/FAB).
@@ -93,8 +58,6 @@ class AbsenScreen extends StatefulWidget {
 }
 
 class _AbsenScreenState extends State<AbsenScreen> {
-  bool input = false;
-
   bool get _isTeacher => Session.isGuru || Session.isAdmin;
 
   /// Wali di dalam tab: WaliChildScope tetap dipakai, tapi tunggu anak aktif
@@ -137,32 +100,242 @@ class _AbsenScreenState extends State<AbsenScreen> {
       return _layout(widget.embedded, 'Absensi', [_Recap(nis: nis)]);
     }
 
-    final isi = <Widget>[
-      Chips(const ['Rekap', 'Input absen'], input ? 1 : 0,
-          (i) => setState(() => input = i == 1)),
-      const SizedBox(height: 4),
-      if (input)
-        Column(children: [
-          const EmptyState('🗓️', 'Input absen per pertemuan',
-              sub: 'Pilih kelas & mapel, lalu tandai Hadir/Sakit/Izin/Alpa.'),
-          Btn('Mulai input absen', () => go(c, const AbsenForm())),
-        ])
-      else
-        _ClassRecap(),
-      // Di tab Akademik tidak ada FAB, jadi jalan pintas input ditaruh di isi.
-      if (widget.embedded && !input)
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Btn('Input absen kelas', () => go(c, const AbsenForm()),
-              outlined: true, icon: Icons.add_rounded),
-        ),
-    ];
+    final isi = <Widget>[const _TabelAbsen()];
     if (widget.embedded) {
       return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch, children: isi);
     }
-    return AppPage('Absensi', isi,
-        fab: input ? fabAdd(() => go(c, const AbsenForm())) : null);
+    return AppPage('Absensi', isi);
+  }
+}
+
+/// Tabel absensi guru: baris = siswa, kolom = pertemuan 1-14, satu sel satu
+/// dropdown. Sel kosong berarti pertemuan itu belum diabsen.
+class _TabelAbsen extends StatefulWidget {
+  const _TabelAbsen();
+  @override
+  State<_TabelAbsen> createState() => _TabelAbsenState();
+}
+
+class _TabelAbsenState extends State<_TabelAbsen> {
+  static const _jmlPertemuan = 14;
+  static const _wNo = 34.0, _wNis = 82.0, _wNama = 140.0, _wSel = 44.0;
+
+  String? _kelas;
+  String? _mapel;
+
+  /// Perubahan yang sudah tampil di layar tapi belum tentu selesai disimpan.
+  final Map<String, String> _ubah = {};
+
+  List<String> get _opsiMapel =>
+      Session.isAdmin ? mapelList : (Session.user?.mapel ?? const <String>[]);
+
+  @override
+  Widget build(BuildContext c) {
+    return StreamBuilder<List<Student>>(
+      stream: FirebaseService.i.studentsStream(),
+      builder: (c, ss) {
+        if (ss.hasError) return GalatMuatan.dari(ss.error);
+        final students = ss.data ?? const <Student>[];
+        final kelasList = students.map((s) => s.kelas).toSet().toList()..sort();
+        final kelas = _kelas ??
+            (Session.isWaliKelas && kelasList.contains(Session.waliKelas)
+                ? Session.waliKelas
+                : null);
+        final mapel = _mapel ??
+            (_opsiMapel.length == 1 ? _opsiMapel.first : null);
+        final baris = students.where((s) => s.kelas == kelas).toList()
+          ..sort((a, b) => a.nis.compareTo(b.nis));
+        return StreamBuilder<List<Attendance>>(
+          stream: FirebaseService.i.allAttendance(),
+          builder: (c, as) {
+            if (as.hasError) return GalatMuatan.dari(as.error);
+            const judulTabel = 'Pertemuan 1 sampai 14';
+            final peta = mapel == null
+                ? const <String, Attendance>{}
+                : petaAbsen(as.data ?? const <Attendance>[], mapel);
+            return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(children: [
+                    Expanded(child: _pilihKelas(kelasList, kelas)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _pilihMapel(mapel)),
+                  ]),
+                  const SizedBox(height: 10),
+                  if (kelas == null || mapel == null)
+                    const EmptyState('🗓️', 'Pilih kelas & mata pelajaran',
+                        sub: 'Tabel absensi muncul setelah keduanya dipilih.')
+                  else if (baris.isEmpty)
+                    const EmptyState('🧑‍🎓', 'Belum ada siswa di kelas ini')
+                  else ...[
+                    const SectionHead(judulTabel),
+                    _tabel(baris, mapel, peta),
+                  ],
+                ]);
+          },
+        );
+      },
+    );
+  }
+
+  Widget _pilihKelas(List<String> opsi, String? nilai) =>
+      DropdownButtonFormField<String>(
+        key: ValueKey('kelas-$nilai-${opsi.length}'),
+        initialValue: nilai,
+        isExpanded: true,
+        decoration: const InputDecoration(
+            labelText: 'Kelas',
+            prefixIcon: Icon(Icons.class_rounded, size: 18)),
+        items: [
+          for (final k in opsi) DropdownMenuItem(value: k, child: Text(k)),
+        ],
+        onChanged: (v) => setState(() => _kelas = v),
+      );
+
+  Widget _pilihMapel(String? nilai) => DropdownButtonFormField<String>(
+        key: ValueKey('mapel-$nilai'),
+        initialValue: nilai,
+        isExpanded: true,
+        decoration: const InputDecoration(
+            labelText: 'Mata pelajaran',
+            prefixIcon: Icon(Icons.menu_book_outlined, size: 18)),
+        items: [
+          for (final m in _opsiMapel) DropdownMenuItem(value: m, child: Text(m)),
+        ],
+        onChanged: (v) => setState(() => _mapel = v),
+      );
+
+  Widget _tabel(
+          List<Student> baris, String mapel, Map<String, Attendance> peta) =>
+      Container(
+        decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(kRCard),
+            border: Border.all(color: kLine)),
+        clipBehavior: Clip.antiAlias,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Column(children: [
+            Container(
+              color: kSoft,
+              child: Row(children: [
+                _judul(_wNo, 'NO'),
+                _judul(_wNis, 'NIS'),
+                _judul(_wNama, 'NAMA SISWA', rata: TextAlign.start),
+                for (var p = 1; p <= _jmlPertemuan; p++) _judul(_wSel, '$p'),
+              ]),
+            ),
+            for (var i = 0; i < baris.length; i++)
+              Container(
+                color: i.isEven ? Colors.white : kField.withValues(alpha: .55),
+                child: Row(children: [
+                  _teks(_wNo, '${i + 1}', tengah: true),
+                  _teks(_wNis, baris[i].nis, tengah: true),
+                  _teks(_wNama, baris[i].name),
+                  for (var p = 1; p <= _jmlPertemuan; p++)
+                    _selAbsen(baris[i], mapel, p, peta['${baris[i].nis}|$p']),
+                ]),
+              ),
+          ]),
+        ),
+      );
+
+  Widget _judul(double lebar, String teks,
+          {TextAlign rata = TextAlign.center}) =>
+      SizedBox(
+        width: lebar,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+          child: Text(teks,
+              textAlign: rata,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  color: kPrimary)),
+        ),
+      );
+
+  Widget _teks(double lebar, String teks, {bool tengah = false}) => SizedBox(
+        width: lebar,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          child: Text(teks,
+              textAlign: tengah ? TextAlign.center : TextAlign.start,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: tengah ? FontWeight.w600 : FontWeight.w700,
+                  color: kInk)),
+        ),
+      );
+
+  /// Satu kotak pertemuan: kosong -> hanya panah; terisi -> huruf awal status.
+  Widget _selAbsen(Student s, String mapel, int p, Attendance? ada) {
+    final kunci = '${s.nis}|$p';
+    final status = _ubah[kunci] ?? ada?.status;
+    final fg = status == null ? kMuted : _absenStyle(status).$2;
+    return SizedBox(
+      width: _wSel,
+      height: 38,
+      child: PopupMenuButton<String>(
+        tooltip: 'Pertemuan $p',
+        padding: EdgeInsets.zero,
+        onSelected: (v) => _simpan(s, mapel, p, v, ada),
+        itemBuilder: (c) => [
+          for (final st in statusAbsenList)
+            PopupMenuItem(
+              value: st,
+              height: 40,
+              child: Row(children: [
+                Icon(_absenStyle(st).$3, size: 15, color: _absenStyle(st).$2),
+                const SizedBox(width: 8),
+                Text(st,
+                    style: const TextStyle(
+                        fontSize: 12.5, fontWeight: FontWeight.w600)),
+              ]),
+            ),
+        ],
+        child: Container(
+          margin: const EdgeInsets.all(1.5),
+          decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: kLine),
+              borderRadius: BorderRadius.circular(6)),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (status != null)
+              Text(hurufAbsen(status),
+                  style: TextStyle(
+                      fontSize: 11.5, fontWeight: FontWeight.w800, color: fg)),
+            Icon(Icons.arrow_drop_down, size: 15, color: fg),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _simpan(
+      Student s, String mapel, int p, String status, Attendance? ada) async {
+    final kunci = '${s.nis}|$p';
+    setState(() => _ubah[kunci] = status);
+    try {
+      await FirebaseService.i.simpanSatuAbsen(
+        nis: s.nis,
+        kelas: s.kelas,
+        mapel: mapel,
+        pertemuan: p,
+        status: status,
+        tanggal: ada?.tanggal ?? DateTime.now(),
+        idLama: ada?.id,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _ubah.remove(kunci));
+      toast(context, pesanGalat(e));
+    }
   }
 }
 
@@ -234,32 +407,6 @@ class _Recap extends StatelessWidget {
                     [hadir / total, sakit / total, izin / total, alpa / total],
                     const ['Hadir', 'Sakit', 'Izin', 'Alpa']),
                 const SizedBox(height: 4),
-                Row(children: [
-                  statTile(
-                      icon: Icons.check_circle_rounded,
-                      value: '$hadir',
-                      label: 'Hadir',
-                      bg: kGreenBg,
-                      fg: kGreen),
-                  statTile(
-                      icon: Icons.sick_rounded,
-                      value: '$sakit',
-                      label: 'Sakit',
-                      bg: kAmberBg,
-                      fg: kAmber),
-                  statTile(
-                      icon: Icons.assignment_turned_in_rounded,
-                      value: '$izin',
-                      label: 'Izin',
-                      bg: kSoft,
-                      fg: kAccent),
-                  statTile(
-                      icon: Icons.cancel_rounded,
-                      value: '$alpa',
-                      label: 'Alpa',
-                      bg: kRedBg,
-                      fg: kRed),
-                ]),
                 const SectionHead('Riwayat kehadiran'),
                 for (final a in list.take(20))
                   Card2(
@@ -291,314 +438,4 @@ class _Recap extends StatelessWidget {
               ]);
         },
       );
-}
-
-class _ClassRecap extends StatelessWidget {
-  @override
-  Widget build(BuildContext c) => StreamBuilder<List<Student>>(
-        stream: FirebaseService.i.studentsStream(),
-        builder: (c, ss) {
-          if (ss.hasError) {
-            return GalatMuatan.dari(ss.error);
-          }
-          final students = ss.data ?? const <Student>[];
-          final kelas = Session.isWaliKelas ? Session.waliKelas : null;
-          final filtered =
-              students.where((s) => kelas == null || s.kelas == kelas).toList();
-          if (filtered.isEmpty) {
-            return const EmptyState('🗓️', 'Belum ada siswa',
-                sub: 'Tambahkan siswa melalui menu Manajemen pengguna.');
-          }
-          return StreamBuilder<List<Attendance>>(
-            stream: FirebaseService.i.allAttendance(),
-            builder: (c, as) {
-              if (as.hasError) {
-                return GalatMuatan.dari(as.error);
-              }
-              final all = as.data ?? const <Attendance>[];
-              return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (kelas != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Pill('Kelas $kelas', bg: kSoft, fg: kPrimary),
-                        ),
-                      ),
-                    for (final s in filtered)
-                      _row(s, all.where((a) => a.nis == s.nis).toList()),
-                  ]);
-            },
-          );
-        },
-      );
-
-  Widget _row(Student s, List<Attendance> list) {
-    if (list.isEmpty) {
-      return Card2(
-        child: Row(children: [
-          const IconTile(Icons.person_rounded, size: 42),
-          const SizedBox(width: 12),
-          Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700, fontSize: 13.5)),
-              const SizedBox(height: 2),
-              Text('${s.kelas} · belum ada data',
-                  style: const TextStyle(color: kMuted, fontSize: 11.5)),
-            ]),
-          ),
-        ]),
-      );
-    }
-    final total = list.length;
-    final hadir = list.where((a) => a.status == 'Hadir').length;
-    final pct = (hadir * 100 / total).round();
-    final alpa = list.where((a) => a.status == 'Alpa').length;
-    final ringColor = pct >= 80 ? kGreen : kAmber;
-    return Card2(
-      child: Row(children: [
-        ProgressRing(
-          value: hadir / total,
-          label: '$pct%',
-          sub: '',
-          size: 54,
-          color: ringColor,
-          track: kLine,
-          textColor: kInk,
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(s.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontWeight: FontWeight.w700, fontSize: 13.5)),
-            const SizedBox(height: 2),
-            Text('${s.kelas} · $total pertemuan',
-                style: const TextStyle(color: kMuted, fontSize: 11.5)),
-          ]),
-        ),
-        if (alpa > 0) Pill('$alpa alpa', bg: kRedBg, fg: kRed),
-      ]),
-    );
-  }
-}
-
-class AbsenForm extends StatefulWidget {
-  const AbsenForm({super.key});
-  @override
-  State<AbsenForm> createState() => _AbsenFormState();
-}
-
-class _AbsenFormState extends State<AbsenForm> {
-  String? kelas;
-  String mapel = '';
-  DateTime tanggal = DateTime.now();
-  int pertemuan = 1;
-  final Map<String, String> status = {};
-  bool busy = false;
-
-  @override
-  Widget build(BuildContext c) => AppPage('Input absen', [
-        StreamBuilder<List<Student>>(
-          stream: FirebaseService.i.studentsStream(),
-          builder: (c, snap) {
-            if (snap.hasError) {
-              return GalatMuatan.dari(snap.error);
-            }
-            final students = snap.data ?? const <Student>[];
-            final kelasList = students.map((s) => s.kelas).toSet().toList()
-              ..sort();
-            final inKelas =
-                students.where((s) => s.kelas == (kelas ?? '')).toList();
-            for (final s in inKelas) {
-              status.putIfAbsent(s.nis, () => 'Hadir');
-            }
-            return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  DropdownButtonFormField<String>(
-                    initialValue: kelas,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                        labelText: 'Kelas',
-                        prefixIcon: Icon(Icons.class_rounded, size: 18)),
-                    items: [
-                      for (final k in kelasList)
-                        DropdownMenuItem(value: k, child: Text(k)),
-                    ],
-                    onChanged: (v) => setState(() => kelas = v),
-                  ),
-                  const SizedBox(height: 10),
-                  _mapelField(),
-                  const SizedBox(height: 10),
-                  Row(children: [
-                    Expanded(
-                      child: Card2(
-                        onTap: _pickDate,
-                        child: Row(children: [
-                          const IconTile(Icons.event_rounded, size: 40),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text('Tanggal',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 12)),
-                                  Text(fmtDateFull(tanggal),
-                                      style: const TextStyle(
-                                          color: kMuted, fontSize: 11)),
-                                ]),
-                          ),
-                        ]),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Card2(
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Pertemuan',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12)),
-                              Row(children: [
-                                IconButton(
-                                  icon: const Icon(Icons.remove, size: 16),
-                                  onPressed: pertemuan > 1
-                                      ? () => setState(() => pertemuan--)
-                                      : null,
-                                ),
-                                Text('$pertemuan'),
-                                IconButton(
-                                  icon: const Icon(Icons.add, size: 16),
-                                  onPressed: () => setState(() => pertemuan++),
-                                ),
-                              ]),
-                            ]),
-                      ),
-                    ),
-                  ]),
-                  const SizedBox(height: 8),
-                  if (inKelas.isEmpty)
-                    const EmptyState('🧑‍🎓', 'Pilih kelas & mapel',
-                        sub: 'Daftar siswa muncul setelah kelas dan mata '
-                            'pelajaran dipilih.')
-                  else ...[
-                    const SectionHead('Tandai kehadiran'),
-                    for (final s in inKelas)
-                      Card2(
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(children: [
-                                const IconTile(Icons.person_rounded, size: 34),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(s.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 13.5)),
-                                ),
-                              ]),
-                              const SizedBox(height: 8),
-                              Wrap(spacing: 6, runSpacing: 6, children: [
-                                for (final st in statusAbsenList)
-                                  _StatusChip(
-                                    st,
-                                    selected: status[s.nis] == st,
-                                    onTap: () =>
-                                        setState(() => status[s.nis] = st),
-                                  ),
-                              ]),
-                            ]),
-                      ),
-                  ],
-                ]);
-          },
-        ),
-        const SizedBox(height: 8),
-        // Tombol redup sampai datanya siap: sebelumnya tampil aktif penuh
-        // padahal belum ada kelas/mapel/siswa dan hanya memunculkan toast.
-        Btn(
-            busy ? 'Menyimpan...' : 'Simpan absensi',
-            (busy || kelas == null || mapel.isEmpty || status.isEmpty)
-                ? null
-                : _save),
-      ]);
-
-  /// Mapel yang boleh dipilih: admin semua, guru hanya mapel yang diampu.
-  List<String> _opsiMapel() {
-    if (Session.isAdmin) return mapelList;
-    return Session.user?.mapel ?? const <String>[];
-  }
-
-  Widget _mapelField() {
-    final options = _opsiMapel();
-    return DropdownButtonFormField<String>(
-      initialValue: options.contains(mapel) ? mapel : null,
-      isExpanded: true,
-      decoration: const InputDecoration(
-          labelText: 'Mata pelajaran',
-          prefixIcon: Icon(Icons.menu_book_outlined, size: 18)),
-      items: [
-        for (final m in options) DropdownMenuItem(value: m, child: Text(m)),
-      ],
-      onChanged: (v) => setState(() => mapel = v ?? mapel),
-    );
-  }
-
-  Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: tanggal,
-      firstDate: DateTime.now().subtract(const Duration(days: 120)),
-      lastDate: DateTime.now(),
-    );
-    if (picked != null) setState(() => tanggal = picked);
-  }
-
-  Future<void> _save() async {
-    final mapelDipilih = _opsiMapel().contains(mapel) ? mapel : null;
-    if (_opsiMapel().isEmpty) {
-      toast(context, 'Mapel akun ini belum diatur admin');
-      return;
-    }
-    if (kelas == null || mapelDipilih == null || status.isEmpty) {
-      toast(context, 'Pilih kelas dan mapel terlebih dahulu');
-      return;
-    }
-    setState(() => busy = true);
-    try {
-      await FirebaseService.i.saveAttendance(
-        kelas: kelas!,
-        mapel: mapelDipilih,
-        tanggal: tanggal,
-        pertemuan: pertemuan,
-        statusByNis: Map.of(status),
-        nameByNis: const {},
-      );
-      if (!mounted) return;
-      Navigator.pop(context);
-      toast(context, 'Absensi tersimpan');
-    } catch (e) {
-      if (mounted) toast(context, pesanGalat(e));
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
 }

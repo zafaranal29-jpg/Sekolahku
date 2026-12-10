@@ -315,3 +315,23 @@ class ApprovalLog {
         'at': at.toIso8601String(),
       };
 }
+
+/// Huruf awal status absensi untuk kotak tabel guru (Hadir -> H).
+String hurufAbsen(String status) {
+  final t = status.trim();
+  return t.isEmpty ? '' : t.substring(0, 1).toUpperCase();
+}
+
+/// Status absensi terakhir per sel (NIS + pertemuan) untuk satu mata pelajaran.
+/// Kalau satu pertemuan punya lebih dari satu catatan (tanggal berbeda),
+/// yang paling baru dipakai supaya tabel guru menampilkan satu nilai saja.
+Map<String, Attendance> petaAbsen(List<Attendance> list, String mapel) {
+  final hasil = <String, Attendance>{};
+  for (final a in list) {
+    if (a.mapel != mapel) continue;
+    final kunci = '${a.nis}|${a.pertemuan}';
+    final lama = hasil[kunci];
+    if (lama == null || a.tanggal.isAfter(lama.tanggal)) hasil[kunci] = a;
+  }
+  return hasil;
+}

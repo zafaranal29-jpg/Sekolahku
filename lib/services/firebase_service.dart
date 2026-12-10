@@ -897,6 +897,34 @@ class FirebaseService {
     });
   }
 
+  /// Ubah status absen satu siswa untuk satu pertemuan — dipakai tabel
+  /// absensi guru yang menyimpan setiap kali satu sel dipilih.
+  Future<void> simpanSatuAbsen({
+    required String nis,
+    required String kelas,
+    required String mapel,
+    required int pertemuan,
+    required String status,
+    required DateTime tanggal,
+    String? idLama,
+  }) async {
+    final guru = Session.user!;
+    final ref = db.collection('attendance').doc(idLama ??
+        '$nis-${_dayKey(tanggal)}-$pertemuan-${_slug(mapel)}');
+    await ref.set({
+      'nis': nis,
+      'kelas': kelas,
+      'mapel': mapel,
+      'tanggal': tanggal.toIso8601String(),
+      'status': status,
+      'pertemuan': pertemuan,
+      'guruUid': guru.uid,
+      'guruName': guru.name,
+      'studentUid': await _studentUid(nis),
+      'parentUids': await _parentUids(nis),
+    });
+  }
+
   /// Simpan absen satu pertemuan untuk banyak siswa sekaligus.
   Future<void> saveAttendance({
     required String kelas,
