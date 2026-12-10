@@ -453,6 +453,7 @@ class _NilaiGuruState extends State<_NilaiGuru> {
         mapel: mapel,
         jenis: komponen,
         nilai: nilai,
+        nilaiLama: ada?.nilai,
         idLama: ada?.id,
       );
       return true;
