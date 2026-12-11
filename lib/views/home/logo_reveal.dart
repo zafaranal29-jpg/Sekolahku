@@ -52,8 +52,8 @@ class LogoReveal extends StatefulWidget {
 }
 
 class _LogoRevealState extends State<LogoReveal> with TickerProviderStateMixin {
-  static const _msMasuk = 620;
-  static const _msKeluar = 460;
+  static const _msMasuk = 800;
+  static const _msKeluar = 600;
 
   late final AnimationController _in = AnimationController(
     vsync: this,

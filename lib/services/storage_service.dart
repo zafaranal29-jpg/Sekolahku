@@ -22,16 +22,26 @@ class StorageService {
       final path = '$folder/${DateTime.now().millisecondsSinceEpoch}_$safeName';
       final storage = Supabase.instance.client.storage;
       final bucket = storage.from(SupabaseConfig.bucket);
-      await bucket.uploadBinary(
-        path,
-        bytes,
-        fileOptions: FileOptions(
-          upsert: false,
-          cacheControl: '31536000',
-          contentType: _contentType(safeName),
-        ),
+      final opsi = FileOptions(
+        // upsert: percobaan kedua (setelah timeout) menulis path yang sama,
+        // jadi tidak boleh ditolak sebagai duplikat.
+        upsert: true,
+        cacheControl: '31536000',
+        contentType: _contentType(safeName),
       );
-      return bucket.getPublicUrl(path);
+      // Jaringan seluler sering memutus unggahan besar di tengah jalan: coba
+      // dua kali dengan batas waktu, biar tidak menggantung tanpa akhir.
+      for (var coba = 1; coba <= 2; coba++) {
+        try {
+          await bucket
+              .uploadBinary(path, bytes, fileOptions: opsi)
+              .timeout(const Duration(seconds: 45));
+          return bucket.getPublicUrl(path);
+        } catch (e) {
+          debugPrint('unggah ke Supabase gagal (coba $coba): $e');
+        }
+      }
+      return null;
     } catch (e) {
       debugPrint('unggah ke Supabase gagal: $e');
       return null;

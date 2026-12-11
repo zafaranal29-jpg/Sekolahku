@@ -43,8 +43,10 @@ class _PhotoPickerState extends State<PhotoPicker> {
     try {
       file = await ImagePicker().pickImage(
         source: ImageSource.gallery,
-        maxWidth: 1600,
-        imageQuality: 82,
+        // Bukti bayar cukup 1280px: berkas ~3x lebih kecil, unggahan seluler
+        // tidak mudah putus, dan struk masih terbaca.
+        maxWidth: 1280,
+        imageQuality: 75,
       );
     } catch (e) {
       debugPrint('PhotoPicker pick error: $e');

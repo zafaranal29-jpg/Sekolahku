@@ -40,9 +40,10 @@
   <title>SekolahKu</title>
     <link rel="manifest" href="manifest.json">
 
-    <!-- Layar tunggu sebelum Flutter siap. Visual & posisinya sama dengan
-         overlay LogoReveal di dalam aplikasi (logo 96px di tengah, teks
-         SEKOLAHKU di 82% tinggi layar) supaya peralihannya tidak terlihat. -->
+    <!-- Layar tunggu sebelum Flutter siap. Angka di sini SENGAJA meniru
+         LogoReveal (lib/views/home/logo_reveal.dart) persis: cincin 188px,
+         logo 126px radius 34, "SekolahKu" 30px, tiga titik 7px. Jadi saat
+         Flutter mengambil alih, tidak ada apa pun yang bergeser. -->
     <style>
       html, body { margin: 0; height: 100%; background: #10294A; }
       #boot {
@@ -50,44 +51,57 @@
         background: linear-gradient(160deg, #10294A 0%, #0A1B33 100%);
         transition: opacity .3s ease;
         font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+        display: flex; align-items: center; justify-content: center;
       }
+      #boot .isi {
+        display: flex; flex-direction: column; align-items: center;
+      }
+      #boot .lingkar { position: relative; width: 188px; height: 188px; }
       #boot .cincin {
-        position: absolute; left: 50%; top: 50%;
-        width: 176px; height: 176px; box-sizing: border-box;
-        transform: translate(-50%, -50%);
+        position: absolute; inset: 0; box-sizing: border-box;
         border: 1.2px solid rgba(255, 255, 255, .18);
         border-radius: 50%;
       }
-      #boot .busur {
-        position: absolute; left: 50%; top: 50%;
-        width: 176px; height: 176px;
-        transform: translate(-50%, -50%);
-      }
+      #boot .busur { position: absolute; inset: 0; width: 188px; height: 188px; }
       #boot .logo {
         position: absolute; left: 50%; top: 50%;
-        width: 96px; height: 96px; padding: 14px; box-sizing: border-box;
-        border-radius: 28px; background: #fff;
+        width: 126px; height: 126px; padding: 13px; box-sizing: border-box;
+        border-radius: 34px; background: #fff;
         transform: translate(-50%, -50%);
         box-shadow: 0 14px 30px rgba(0, 0, 0, .22);
         object-fit: contain;
       }
       #boot .nama {
-        position: absolute; left: 0; right: 0; bottom: 18%;
-        text-align: center; color: #fff;
-        font-size: 12px; font-weight: 800; letter-spacing: 3px;
+        margin-top: 26px; color: #fff;
+        font-size: 30px; font-weight: 800; letter-spacing: 1.4px;
       }
+      #boot .titik { margin-top: 10px; display: flex; }
+      #boot .titik i {
+        width: 7px; height: 7px; margin: 0 3px; border-radius: 50%;
+        background: #fff; opacity: .35;
+      }
+      #boot .titik i:nth-child(2) { opacity: .7; }
+      #boot .titik i:nth-child(3) { opacity: 1; }
     </style>
   </head>
   <body style="background:#10294A;margin:0">
     <div id="boot">
-      <div class="cincin"></div>
-      <svg class="busur" viewBox="0 0 176 176" aria-hidden="true">
-        <circle cx="88" cy="88" r="86.5" fill="none" stroke="#fff"
-                stroke-opacity=".92" stroke-width="2.6" stroke-linecap="round"
-                stroke-dasharray="99 545" transform="rotate(-90 88 88)"/>
-      </svg>
-      <img class="logo" src="icons/Icon-512.png" alt="SekolahKu">
-      <div class="nama">SEKOLAHKU</div>
+      <div class="isi">
+        <div class="lingkar">
+          <div class="cincin"></div>
+          <svg class="busur" viewBox="0 0 188 188" aria-hidden="true">
+            <circle cx="94" cy="94" r="92.5" fill="none" stroke="#fff"
+                    stroke-opacity=".30" stroke-width="2.2"
+                    stroke-dasharray="24 557" transform="rotate(-109.5 94 94)"/>
+            <circle cx="94" cy="94" r="92.5" fill="none" stroke="#fff"
+                    stroke-opacity=".92" stroke-width="2.6" stroke-linecap="round"
+                    stroke-dasharray="106 475" transform="rotate(-90 94 94)"/>
+          </svg>
+          <img class="logo" src="assets/assets/logo.png" alt="SekolahKu">
+        </div>
+        <div class="nama">SekolahKu</div>
+        <div class="titik"><i></i><i></i><i></i></div>
+      </div>
     </div>
 
     <script src="flutter_bootstrap.js" async></script>
