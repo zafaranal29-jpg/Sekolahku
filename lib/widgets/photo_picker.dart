@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'package:sekolahku/core/theme.dart';
 import 'package:sekolahku/services/firebase_service.dart' as firebase_service;
+import 'package:sekolahku/services/storage_service.dart';
 import 'package:sekolahku/widgets/widgets.dart';
 
 /// Pilih & unggah satu foto ke Firebase Storage, tampilkan preview.
@@ -28,6 +29,10 @@ class _PhotoPickerState extends State<PhotoPicker> {
   // Pesan gagal ditampilkan di dalam widget (bukan snackbar): pemilih foto ini
   // dipakai di dalam bottom sheet, dan snackbar selalu muncul DI BELAKANG sheet.
   String? _galat;
+  // Rincian teknis kecil di bawah pesan merah: ukuran berkas + alasan dari
+  // penyimpanan. Membantu memastikan apakah masalahnya di berkas, jaringan,
+  // atau server tanpa harus membuka konsol browser.
+  String? _rincian;
 
   @override
   void initState() {
@@ -36,7 +41,10 @@ class _PhotoPickerState extends State<PhotoPicker> {
   }
 
   Future<void> _pick() async {
-    setState(() => _galat = null);
+    setState(() {
+      _galat = null;
+      _rincian = null;
+    });
     final XFile? file;
     // pickImage bisa melempar galat (berkas rusak / format tak dikenal). Dulu
     // panggilan ini di luar try, jadi kegagalannya tidak terlihat sama sekali.
@@ -58,8 +66,10 @@ class _PhotoPickerState extends State<PhotoPicker> {
     }
     if (file == null) return;
     setState(() => _uploading = true);
+    var kb = 0;
     try {
       final bytes = await file.readAsBytes();
+      kb = (bytes.length / 1024).round();
       final url = await firebase_service.FirebaseService.i.uploadImage(
         folder: widget.folder,
         filename: file.name,
@@ -67,8 +77,10 @@ class _PhotoPickerState extends State<PhotoPicker> {
       );
       if (!mounted) return;
       if (url == null) {
-        setState(() => _galat =
-            'Gagal mengunggah foto. Periksa koneksi lalu coba lagi.');
+        setState(() {
+          _galat = 'Gagal mengunggah foto. Periksa koneksi lalu coba lagi.';
+          _rincian = _buatRincian(kb, StorageService.galatTerakhir);
+        });
       } else {
         setState(() => _url = url);
         widget.onChanged(url);
@@ -76,12 +88,21 @@ class _PhotoPickerState extends State<PhotoPicker> {
     } catch (e) {
       debugPrint('PhotoPicker error: $e');
       if (mounted) {
-        setState(() => _galat =
-            'Gagal mengunggah foto. Periksa koneksi lalu coba lagi.');
+        setState(() {
+          _galat = 'Gagal mengunggah foto. Periksa koneksi lalu coba lagi.';
+          _rincian = _buatRincian(kb, '$e');
+        });
       }
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
+  }
+
+  String _buatRincian(int kb, String? alasan) {
+    final bagian = <String>['$kb KB'];
+    final a = (alasan ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (a.isNotEmpty) bagian.add(a.length > 90 ? '${a.substring(0, 90)}…' : a);
+    return bagian.join(' · ');
   }
 
   void _clear() {
@@ -99,6 +120,13 @@ class _PhotoPickerState extends State<PhotoPicker> {
         isi,
         const SizedBox(height: 6),
         Text(_galat!, style: const TextStyle(color: kRed, fontSize: 11.5)),
+        if (_rincian != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            _rincian!,
+            style: const TextStyle(color: kMuted, fontSize: 10),
+          ),
+        ],
       ],
     );
   }
