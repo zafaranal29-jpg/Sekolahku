@@ -25,6 +25,9 @@ class PhotoPicker extends StatefulWidget {
 class _PhotoPickerState extends State<PhotoPicker> {
   String? _url;
   bool _uploading = false;
+  // Pesan gagal ditampilkan di dalam widget (bukan snackbar): pemilih foto ini
+  // dipakai di dalam bottom sheet, dan snackbar selalu muncul DI BELAKANG sheet.
+  String? _galat;
 
   @override
   void initState() {
@@ -33,11 +36,24 @@ class _PhotoPickerState extends State<PhotoPicker> {
   }
 
   Future<void> _pick() async {
-    final file = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1600,
-      imageQuality: 82,
-    );
+    setState(() => _galat = null);
+    final XFile? file;
+    // pickImage bisa melempar galat (berkas rusak / format tak dikenal). Dulu
+    // panggilan ini di luar try, jadi kegagalannya tidak terlihat sama sekali.
+    try {
+      file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        imageQuality: 82,
+      );
+    } catch (e) {
+      debugPrint('PhotoPicker pick error: $e');
+      if (mounted) {
+        setState(() => _galat =
+            'Tidak bisa membaca foto itu. Coba pilih foto lain (JPG/PNG).');
+      }
+      return;
+    }
     if (file == null) return;
     setState(() => _uploading = true);
     try {
@@ -49,14 +65,18 @@ class _PhotoPickerState extends State<PhotoPicker> {
       );
       if (!mounted) return;
       if (url == null) {
-        toast(context, 'Gagal mengunggah foto');
+        setState(() => _galat =
+            'Gagal mengunggah foto. Periksa koneksi lalu coba lagi.');
       } else {
         setState(() => _url = url);
         widget.onChanged(url);
       }
     } catch (e) {
       debugPrint('PhotoPicker error: $e');
-      if (mounted) toast(context, 'Gagal mengunggah foto');
+      if (mounted) {
+        setState(() => _galat =
+            'Gagal mengunggah foto. Periksa koneksi lalu coba lagi.');
+      }
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
@@ -69,6 +89,19 @@ class _PhotoPickerState extends State<PhotoPicker> {
 
   @override
   Widget build(BuildContext context) {
+    final isi = _isi();
+    if (_galat == null) return isi;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        isi,
+        const SizedBox(height: 6),
+        Text(_galat!, style: const TextStyle(color: kRed, fontSize: 11.5)),
+      ],
+    );
+  }
+
+  Widget _isi() {
     if (_uploading) {
       return const Card2(
         padding: EdgeInsets.all(12),

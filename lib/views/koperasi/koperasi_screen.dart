@@ -684,6 +684,9 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
     String method = 'QRIS';
     String? proof;
     var busy = false;
+    // Galat ditulis DI DALAM sheet: snackbar selalu tampil di belakang sheet,
+    // jadi "Unggah bukti pembayaran QRIS dulu" dulu tidak pernah terbaca.
+    String? galat;
     // Baris dihitung ulang tiap frame: jumlah bisa diubah langsung di sheet
     // ini, jadi daftarnya tidak boleh dibekukan di awal.
     List<OrderLine> lines() {
@@ -808,15 +811,18 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                           ? null
                           : () async {
                               if (lines().isEmpty) {
-                                toast(sheet, 'Keranjang kosong');
+                                setSheet(() => galat = 'Keranjang kosong');
                                 return;
                               }
                               if (method == 'QRIS' && proof == null) {
-                                toast(
-                                    sheet, 'Unggah bukti pembayaran QRIS dulu');
+                                setSheet(() => galat =
+                                    'Unggah bukti pembayaran QRIS dulu');
                                 return;
                               }
-                              setSheet(() => busy = true);
+                              setSheet(() {
+                                busy = true;
+                                galat = null;
+                              });
                               try {
                                 await FirebaseService.i.createOrder(Order(
                                   id: '',
@@ -836,9 +842,16 @@ class _KoperasiScreenState extends State<KoperasiScreen> {
                                 }
                               } catch (e) {
                                 setSheet(() => busy = false);
-                                if (sheet.mounted) toast(sheet, pesanGalat(e));
+                                if (sheet.mounted) {
+                                  setSheet(() => galat = pesanGalat(e));
+                                }
                               }
                             }),
+                  if (galat != null) ...[
+                    const SizedBox(height: 8),
+                    Text(galat!,
+                        style: const TextStyle(color: kRed, fontSize: 12)),
+                  ],
                 ],
               ),
             ),
